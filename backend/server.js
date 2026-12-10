@@ -3,26 +3,30 @@ const path = require('path');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 
-// Catch synchronous errors during startup or execution
 process.on('uncaughtException', err => {
   console.log('UNCAUGHT EXCEPTION! 💥 Shutting down...');
   console.log(err.name, err.message);
   process.exit(1);
 });
 
-// Load environment variables before loading app
 dotenv.config({ path: path.resolve(__dirname, 'config.env') });
 const app = require('./app');
+const { getAllowedOrigins } = require('./utils/originPolicy');
+const { getStripeSecretKey, getWebhookSecret } = require('./utils/stripe');
+const emailConfig = require('./services/email/email.config');
+const {
+  startEmailRetryWorker,
+  stopEmailRetryWorker,
+} = require('./services/email/emailOutbox.service');
 
 let DB =
   process.env.DATABASE || process.env.DATABASE_LOCAL || 'mongodb://127.0.0.1:27017/tourtravel';
 if (DB.includes('<PASSWORD>') && process.env.DATABASE_PASSWORD) {
-  DB = DB.replace('<PASSWORD>', process.env.DATABASE_PASSWORD);
+  DB = DB.replace('<PASSWORD>', encodeURIComponent(process.env.DATABASE_PASSWORD));
 }
 
 let server;
 
-// Helper to seed local database if empty so local fallback is immediately usable
 async function seedLocalIfEmpty() {
   try {
     const Tour = require('./models/tourModel');
@@ -53,25 +57,81 @@ function validateProductionEnv() {
   if (process.env.NODE_ENV !== 'production') return;
 
   const missing = [];
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim().length < 16) {
-    missing.push('JWT_SECRET');
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim().length < 32) {
+    missing.push('JWT_SECRET (minimum 32 characters)');
   }
-  if (!process.env.OTP_SECRET || process.env.OTP_SECRET.trim().length < 16) {
-    missing.push('OTP_SECRET');
+  if (!process.env.OTP_SECRET || process.env.OTP_SECRET.trim().length < 32) {
+    missing.push('OTP_SECRET (minimum 32 characters)');
   }
-  if (!process.env.DATABASE && !process.env.DATABASE_LOCAL) {
+  if (!process.env.DATABASE) {
     missing.push('DATABASE');
+  } else if (process.env.DATABASE.includes('<PASSWORD>') && !process.env.DATABASE_PASSWORD) {
+    missing.push('DATABASE_PASSWORD');
+  }
+
+  const allowedOrigins = getAllowedOrigins();
+  if (allowedOrigins.length === 0) {
+    missing.push('FRONTEND_URL (explicit trusted origin required for production CORS)');
+  } else {
+    for (const origin of allowedOrigins) {
+      if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(origin)) {
+        missing.push(`Invalid CORS origin format: ${origin}`);
+      }
+    }
+  }
+
+  try {
+    const stripeKey = getStripeSecretKey();
+    if (!stripeKey) {
+      missing.push('STRIPE_SECRET_KEY');
+    }
+  } catch (stripeErr) {
+    missing.push(stripeErr.message);
+  }
+
+  const webhookSecret = getWebhookSecret();
+  if (!webhookSecret || !webhookSecret.startsWith('whsec_')) {
+    missing.push('STRIPE_WEBHOOK_SECRET (must start with whsec_)');
+  }
+
+  try {
+    emailConfig.validateProviderConfig();
+  } catch (emailErr) {
+    missing.push(emailErr.message);
   }
 
   if (missing.length > 0) {
     console.error(
-      `CRITICAL STARTUP ERROR: Missing or insecure production env vars: ${missing.join(', ')}`
+      `CRITICAL STARTUP ERROR: Missing or insecure production env configuration:\n- ${missing.join('\n- ')}`
     );
     process.exit(1);
   }
 }
 
-// Connect to primary DB (with local fallback reserved strictly for non-production development)
+async function ensureDatabaseIndexes() {
+  const Booking = require('./models/bookingModel');
+  const StripeEvent = require('./models/stripeEventModel');
+  const RateLimitBucket = require('./models/rateLimitBucketModel');
+  const PaymentDiscrepancy = require('./models/paymentDiscrepancyModel');
+  const EmailDelivery = require('./models/emailDeliveryModel');
+  const PendingEmailVerification = require('./models/pendingVerificationModel');
+  const Review = require('./models/reviewModel');
+  const User = require('./models/userModel');
+  const Tour = require('./models/tourModel');
+
+  await Promise.all([
+    RateLimitBucket.init(),
+    Booking.syncIndexes(),
+    StripeEvent.syncIndexes(),
+    PaymentDiscrepancy.init(),
+    EmailDelivery.init(),
+    PendingEmailVerification.init(),
+    Review.init(),
+    User.init(),
+    Tour.init(),
+  ]);
+}
+
 async function startServer() {
   validateProductionEnv();
   let connected = false;
@@ -104,6 +164,9 @@ async function startServer() {
     process.exit(1);
   }
 
+  await ensureDatabaseIndexes();
+  startEmailRetryWorker();
+
   const port = process.env.PORT || 3000;
   server = app.listen(port, () => {
     console.log(`App running on port ${port}...`);
@@ -115,6 +178,7 @@ startServer();
 process.on('unhandledRejection', err => {
   console.log('UNHANDLED REJECTION! 💥 Shutting down...');
   console.log(err.name, err.message);
+  stopEmailRetryWorker();
   if (server) {
     server.close(() => {
       mongoose.connection.close(false).finally(() => process.exit(1));
@@ -126,6 +190,7 @@ process.on('unhandledRejection', err => {
 
 process.on('SIGTERM', () => {
   console.log('👋 SIGTERM RECEIVED. Shutting down gracefully');
+  stopEmailRetryWorker();
   if (server) {
     server.close(() => {
       mongoose.connection.close(false).finally(() => {

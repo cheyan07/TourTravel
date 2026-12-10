@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { bookingService } from '../services/api';
+import { formatRateLimitErrorMessage } from '../utils/rateLimitHelper';
 import { showToast } from '../components/ui/Toast';
 import TourCard from '../components/tours/TourCard';
 import TourCardSkeleton from '../components/tours/TourCardSkeleton';
@@ -85,6 +86,17 @@ export default function MyToursPage() {
           return;
         }
       } catch (err) {
+        if (err?.status === 409) {
+          setSessionVerification({
+            status: 'failed',
+            message:
+              err.message ||
+              'A payment discrepancy was detected. Please contact support for reconciliation.',
+            loading: false,
+          });
+          fetchBookings();
+          return;
+        }
         console.warn('[MyTours] Direct verification waiting for webhook or retry:', err);
       }
 
@@ -108,6 +120,21 @@ export default function MyToursPage() {
             });
             fetchBookings();
             return;
+          }
+
+          if (data.status === 'payment_detected' || data.stripePaid) {
+            const verifyRetry = await bookingService.verifySession(sessionId);
+            if (isCancelled) return;
+            if (verifyRetry?.data?.status === 'paid' || verifyRetry?.data?.paid) {
+              setSessionVerification({
+                status: 'confirmed',
+                message:
+                  'Your payment has been verified and your departure reservation is secured.',
+                loading: false,
+              });
+              fetchBookings();
+              return;
+            }
           }
 
           if (data.status === 'expired' || data.status === 'failed') {
@@ -172,8 +199,15 @@ export default function MyToursPage() {
 
       if (data.status === 'paid' || data.paid) {
         showToast('success', 'Payment verified! Your expedition reservation is confirmed.');
+      } else if (data.status === 'refunded') {
+        showToast('info', 'This booking has been refunded.');
       } else if (data.status === 'expired') {
         showToast('warning', 'Checkout session has expired. Please initiate a new reservation.');
+      } else if (data.hasDiscrepancy) {
+        showToast(
+          'error',
+          'A payment discrepancy was detected on this booking. Please contact support.'
+        );
       } else {
         showToast('info', 'Payment is still processing on Stripe. Please retry in a moment.');
       }
@@ -181,10 +215,10 @@ export default function MyToursPage() {
       // Refresh list to update badge
       fetchBookings();
     } catch (err) {
-      showToast(
-        'error',
-        err.response?.data?.message || err.message || 'Failed to reconcile payment status.'
-      );
+      showToast('error', formatRateLimitErrorMessage(err, 'Failed to reconcile payment status.'));
+      if (err?.status === 409) {
+        fetchBookings();
+      }
     } finally {
       setReconcilingId(null);
     }

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   X,
   UserCheck,
@@ -13,10 +14,20 @@ import {
   Check,
 } from 'lucide-react';
 import { bookingService } from '../../services/api';
+import { formatAuthErrorMessage } from '../../utils/rateLimitHelper';
 import LoadingSpinner from '../ui/LoadingSpinner';
 import { showToast } from '../ui/Toast';
 
+function generateClientIdempotencyKey() {
+  if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
+    return `grp_${window.crypto.randomUUID()}`;
+  }
+  const rand = Math.random().toString(36).slice(2, 12);
+  return `grp_${Date.now().toString(36)}_${rand}`;
+}
+
 export default function GroupBookingModal({ isOpen, onClose, tour, user, initialCount = 1 }) {
+  const navigate = useNavigate();
   const maxAllowed = tour?.maxGroupSize || 12;
   const unitPrice =
     tour?.priceDiscount && tour.priceDiscount > 0 && tour.priceDiscount < tour.price
@@ -31,6 +42,8 @@ export default function GroupBookingModal({ isOpen, onClose, tour, user, initial
   const [travelers, setTravelers] = useState([]);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState(null);
+  // Persists the same idempotency key across retries for an identical immutable checkout payload
+  const attemptRef = useRef({ fingerprint: null, idempotencyKey: null });
 
   // Sync travelers array whenever count changes
   useEffect(() => {
@@ -56,6 +69,7 @@ export default function GroupBookingModal({ isOpen, onClose, tour, user, initial
       setSpocPhone(user?.phone || '');
       setFormError(null);
       setLoading(false);
+      attemptRef.current = { fingerprint: null, idempotencyKey: null };
 
       // Pre-seed travelers
       setTravelers(() => {
@@ -150,10 +164,30 @@ export default function GroupBookingModal({ isOpen, onClose, tour, user, initial
       }
     }
 
-    // 4) Build verified payload
+    // 4) Build verified immutable payload & reuse idempotency key on retries of same attempt
     setLoading(true);
     try {
-      const idempotencyKey = `grp_${user?._id || user?.id || 'anon'}_${tour._id || tour.id}_${Date.now()}`;
+      const normalizedTravelers = travelers.slice(0, travelerCount).map(t => ({
+        name: t.name.trim(),
+        age: parseInt(t.age, 10),
+      }));
+      const tourId = tour._id || tour.id;
+      const fingerprint = JSON.stringify({
+        tourId,
+        numberOfTravelers: travelerCount,
+        spocName: cleanSpocName,
+        spocEmail: user.email,
+        spocPhone: cleanSpocPhone,
+        travelers: normalizedTravelers,
+      });
+
+      if (attemptRef.current.fingerprint !== fingerprint || !attemptRef.current.idempotencyKey) {
+        attemptRef.current = {
+          fingerprint,
+          idempotencyKey: generateClientIdempotencyKey(),
+        };
+      }
+
       const payload = {
         numberOfTravelers: travelerCount,
         spoc: {
@@ -161,15 +195,20 @@ export default function GroupBookingModal({ isOpen, onClose, tour, user, initial
           email: user.email,
           phone: cleanSpocPhone,
         },
-        travelers: travelers.slice(0, travelerCount).map(t => ({
-          name: t.name.trim(),
-          age: parseInt(t.age, 10),
-        })),
-        idempotencyKey,
+        travelers: normalizedTravelers,
+        idempotencyKey: attemptRef.current.idempotencyKey,
       };
 
-      const res = await bookingService.getCheckoutSession(tour._id || tour.id, payload);
+      const res = await bookingService.getCheckoutSession(tourId, payload);
       const session = res.session;
+
+      if (res.alreadyPaid) {
+        attemptRef.current = { fingerprint: null, idempotencyKey: null };
+        showToast('success', 'This booking attempt is already paid and confirmed.');
+        onClose();
+        navigate(session?.id ? `/my-tours?session_id=${session.id}` : '/my-tours');
+        return;
+      }
 
       if (session?.url) {
         window.location.assign(session.url);
@@ -177,8 +216,12 @@ export default function GroupBookingModal({ isOpen, onClose, tour, user, initial
         throw new Error('Failed to retrieve Stripe checkout URL.');
       }
     } catch (err) {
-      const msg =
-        err.response?.data?.message || err.message || 'Failed to initialize booking session.';
+      // Conflict (expired attempt or mismatched key reuse) requires a fresh idempotency key next try;
+      // network/timeout/5xx errors intentionally keep attemptRef intact so retry recovers the same session.
+      if (err?.status === 409) {
+        attemptRef.current = { fingerprint: null, idempotencyKey: null };
+      }
+      const msg = formatAuthErrorMessage(err, 'Failed to initialize booking session.');
       setFormError(msg);
       showToast('error', msg);
       setLoading(false);

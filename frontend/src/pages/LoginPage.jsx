@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, AlertCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useCountdown } from '../hooks/useCountdown';
 import { showToast } from '../components/ui/Toast';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import {
@@ -17,20 +18,12 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [unverifiedEmail, setUnverifiedEmail] = useState('');
-  const [rateLimitWait, setRateLimitWait] = useState(0);
+  const [rateLimitWait, setRateLimitWait] = useCountdown(0);
 
   const { login, user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/me';
-
-  useEffect(() => {
-    if (rateLimitWait <= 0) return undefined;
-    const timer = setInterval(() => {
-      setRateLimitWait(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [rateLimitWait]);
 
   useEffect(() => {
     document.title = 'Sign In — TourTravel';

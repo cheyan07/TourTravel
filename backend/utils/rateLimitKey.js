@@ -1,24 +1,11 @@
 const crypto = require('crypto');
 const net = require('net');
 
-/**
- * Normalizes email addresses consistently before hashing or lookups.
- *
- * @param {string} email
- * @returns {string}
- */
 function normalizeEmail(email) {
   if (typeof email !== 'string') return '';
   return email.trim().toLowerCase();
 }
 
-/**
- * Expands and canonically formats an IPv6 address so equivalent representations
- * (e.g. '2001:0db8::1' vs '2001:db8:0:0:0:0:0:1') produce identical rate-limit keys.
- *
- * @param {string} rawIp
- * @returns {string}
- */
 function canonicalizeIpv6(rawIp) {
   const withoutZone = rawIp.split('%')[0].toLowerCase();
   const parts = withoutZone.split('::');
@@ -37,27 +24,18 @@ function canonicalizeIpv6(rawIp) {
   return full.join(':');
 }
 
-/**
- * Canonicalizes IPv4 and IPv6 addresses consistently (including IPv4-mapped IPv6).
- *
- * @param {string} ip
- * @returns {string}
- */
 function canonicalizeIp(ip) {
   if (!ip || typeof ip !== 'string') return 'unknown';
   let clean = ip.trim().split('%')[0];
   if (!clean) return 'unknown';
 
-  // Handle bracketed IPv6 or ip:port forms defensively
   if (clean.startsWith('[') && clean.includes(']')) {
     clean = clean.slice(1, clean.indexOf(']'));
   }
 
-  // Convert IPv4-mapped IPv6 ('::ffff:127.0.0.1') into canonical IPv4
   if (/^::ffff:\d{1,3}(\.\d{1,3}){3}$/i.test(clean)) {
     clean = clean.slice(7);
   } else if (clean === '::1') {
-    // Normalize IPv6 loopback consistently with localhost tests where needed while preserving distinct valid IPv6s
     return '::1';
   }
 
@@ -70,9 +48,6 @@ function canonicalizeIp(ip) {
 /**
  * Extracts trusted client IP from Express request (honoring Express trust proxy config).
  * Never manually parses spoofable X-Forwarded-For headers when trust proxy is disabled.
- *
- * @param {import('express').Request} req
- * @returns {string}
  */
 function getClientIp(req) {
   const candidate = req?.ip || req?.socket?.remoteAddress || 'unknown';
@@ -89,12 +64,7 @@ function getRateLimitSecret() {
 }
 
 /**
- * Derives an irreversible, domain-separated HMAC-SHA256 key so sensitive PII
- * (emails, IPs) is never exposed in storage keys, databases, or logs.
- *
- * @param {string} scope
- * @param {string} identifier
- * @returns {string}
+ * Derives an irreversible, domain-separated HMAC-SHA256 key so PII/IDs are never exposed in DB or logs.
  */
 function hashIdentifier(scope, identifier) {
   return crypto
@@ -111,6 +81,10 @@ function hashIpIdentifier(scope, ip) {
   return hashIdentifier(scope, canonicalizeIp(ip));
 }
 
+function hashUserIdentifier(scope, userId) {
+  return hashIdentifier(scope, String(userId || '').trim());
+}
+
 function hashLoginComboIdentifier(email, ip) {
   return hashIdentifier('login:fail:combo', `${normalizeEmail(email)}|${canonicalizeIp(ip)}`);
 }
@@ -122,5 +96,6 @@ module.exports = {
   hashIdentifier,
   hashEmailIdentifier,
   hashIpIdentifier,
+  hashUserIdentifier,
   hashLoginComboIdentifier,
 };

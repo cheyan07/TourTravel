@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, AlertCircle, ArrowLeft, ArrowRight } from 'lucide-react';
 import { authService } from '../services/api';
+import { useCountdown } from '../hooks/useCountdown';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import {
   extractRetryAfterSeconds,
@@ -14,19 +15,11 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(false);
-  const [rateLimitWait, setRateLimitWait] = useState(0);
+  const [rateLimitWait, setRateLimitWait] = useCountdown(0);
 
   useEffect(() => {
     document.title = 'Forgot Password — TourTravel';
   }, []);
-
-  useEffect(() => {
-    if (rateLimitWait <= 0) return undefined;
-    const timer = setInterval(() => {
-      setRateLimitWait(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [rateLimitWait]);
 
   const handleSubmit = async e => {
     e.preventDefault();

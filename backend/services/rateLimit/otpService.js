@@ -121,14 +121,20 @@ async function issueSignupOtp({
   }
 
   // 2) Atomically reserve per-IP OTP email delivery slot (30/1h rolling quota)
-  const ipQuota = await rollingWindow.consume({
-    keyHash: ipKeyHash,
-    scope: 'otp:send:ip',
-    limit: OTP_POLICIES.IP_DELIVERY_LIMIT,
-    windowMs: OTP_POLICIES.IP_DELIVERY_WINDOW_MS,
-    cooldownMs: 0,
-    nowMs,
-  });
+  let ipQuota;
+  try {
+    ipQuota = await rollingWindow.consume({
+      keyHash: ipKeyHash,
+      scope: 'otp:send:ip',
+      limit: OTP_POLICIES.IP_DELIVERY_LIMIT,
+      windowMs: OTP_POLICIES.IP_DELIVERY_WINDOW_MS,
+      cooldownMs: 0,
+      nowMs,
+    });
+  } catch (err) {
+    await rollingWindow.release(emailKeyHash, emailQuota.eventId).catch(() => {});
+    throw err;
+  }
 
   if (!ipQuota.allowed) {
     await rollingWindow.release(emailKeyHash, emailQuota.eventId);

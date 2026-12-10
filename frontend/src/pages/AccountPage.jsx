@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { userService, tourService } from '../services/api';
+import { formatRateLimitErrorMessage } from '../utils/rateLimitHelper';
+import { validateSingleImageFile } from '../utils/fileValidation';
 import { showToast } from '../components/ui/Toast';
 import TourImageManager from '../components/admin/TourImageManager';
 import {
@@ -85,13 +87,9 @@ export default function AccountPage() {
   const handlePhotoChange = e => {
     const file = e.target.files[0];
     if (file) {
-      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/avif'];
-      if (!allowedTypes.includes(file.type.toLowerCase())) {
-        showToast('error', 'Please choose a valid image file (JPEG, PNG, WebP, or AVIF).');
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        showToast('error', 'Image file is too large! Maximum allowed size is 5MB.');
+      const check = validateSingleImageFile(file);
+      if (!check.valid) {
+        showToast('error', check.error);
         return;
       }
       setPhotoFile(file);
@@ -151,7 +149,9 @@ export default function AccountPage() {
       setPhotoPreview(null);
       showToast('success', 'Profile settings updated.');
     } catch (err) {
-      setProfileError(err.message || 'Failed to update profile settings.');
+      const msg = formatRateLimitErrorMessage(err, 'Failed to update profile settings.');
+      setProfileError(msg);
+      showToast('error', msg);
     } finally {
       setProfileLoading(false);
     }

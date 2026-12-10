@@ -4,6 +4,11 @@ const RAW_API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 export const API_BASE_URL = RAW_API_BASE_URL.trim().replace(/\/+$/, '');
 
 const TOKEN_STORAGE_KEY = 'tourtravel_jwt';
+const STATE_CHANGING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+
+// Kept strictly in JS memory so cross-origin SPAs can supply X-CSRF-Token without localStorage exposure
+let inMemoryCsrfToken = null;
+let csrfFetchPromise = null;
 
 const getStoredToken = () => {
   try {
@@ -21,6 +26,9 @@ const persistAuthToken = data => {
   } catch {
     // Ignore storage errors (e.g. strict privacy modes) and rely on cookies
   }
+  if (data?.csrfToken) {
+    inMemoryCsrfToken = data.csrfToken;
+  }
   return data;
 };
 
@@ -32,6 +40,34 @@ const clearStoredToken = () => {
   } catch {
     // Ignore storage errors
   }
+  inMemoryCsrfToken = null;
+};
+
+const captureCsrfFromResponse = res => {
+  if (!res) return;
+  const headerToken = res.headers?.['x-csrf-token'] || res.headers?.['X-CSRF-Token'];
+  const bodyToken = res.data?.csrfToken;
+  const nextToken = headerToken || bodyToken;
+  if (typeof nextToken === 'string' && nextToken.trim()) {
+    inMemoryCsrfToken = nextToken.trim();
+  }
+};
+
+const ensureCsrfToken = async () => {
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (!csrfFetchPromise) {
+    csrfFetchPromise = axios
+      .get(`${API_BASE_URL}/api/v1/csrf-token`, { withCredentials: true })
+      .then(res => {
+        captureCsrfFromResponse(res);
+        return inMemoryCsrfToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        csrfFetchPromise = null;
+      });
+  }
+  return csrfFetchPromise;
 };
 
 const api = axios.create({
@@ -39,15 +75,32 @@ const api = axios.create({
   withCredentials: true,
 });
 
-// Request interceptor to attach Bearer fallback (for cross-origin cookie-restricted browsers) and handle FormData headers
-api.interceptors.request.use(config => {
+// Request interceptor: attach Bearer fallback, CSRF token on cookie mutations, and FormData headers
+api.interceptors.request.use(async config => {
   const token = getStoredToken();
   if (token && config.headers && !config.headers.Authorization && !config.headers.authorization) {
     config.headers.Authorization = `Bearer ${token}`;
   }
 
+  const method = (config.method || 'get').toLowerCase();
+  const url = config.url || '';
+  const isPublicAuthRoute =
+    url.includes('/login') ||
+    url.includes('/signup') ||
+    url.includes('/forgotPassword') ||
+    url.includes('/resetPassword') ||
+    url.includes('/csrf-token');
+
+  if (STATE_CHANGING_METHODS.has(method) && config.headers) {
+    if (!inMemoryCsrfToken && !token && !isPublicAuthRoute) {
+      await ensureCsrfToken();
+    }
+    if (inMemoryCsrfToken) {
+      config.headers['X-CSRF-Token'] = inMemoryCsrfToken;
+    }
+  }
+
   if (config.data instanceof FormData) {
-    // When sending FormData, remove Content-Type completely so the browser sets multipart/form-data with boundary
     if (config.headers) {
       if (typeof config.headers.delete === 'function') {
         config.headers.delete('Content-Type');
@@ -62,25 +115,27 @@ api.interceptors.request.use(config => {
   return config;
 });
 
-// Response interceptor for centralized error handling
+// Response interceptor: capture CSRF tokens and normalize API/rate-limit errors
 api.interceptors.response.use(
-  response => response,
+  response => {
+    captureCsrfFromResponse(response);
+    return response;
+  },
   error => {
     if (error.response) {
+      captureCsrfFromResponse(error.response);
       const { status, data, headers } = error.response;
       const rawRetry = data?.retryAfter ?? headers?.['retry-after'];
       const parsedRetry = typeof rawRetry === 'number' ? rawRetry : parseInt(rawRetry, 10);
       const retryAfter =
         Number.isFinite(parsedRetry) && parsedRetry > 0 ? Math.ceil(parsedRetry) : undefined;
 
-      // Auto-redirect to login on 401 (not for auth endpoints)
       if (
         status === 401 &&
         !error.config.url.includes('/login') &&
         !error.config.url.includes('/signup')
       ) {
         clearStoredToken();
-        // Don't redirect if we're just checking auth status
         if (!error.config._silentAuth) {
           window.dispatchEvent(new CustomEvent('auth:unauthorized'));
         }
@@ -149,7 +204,7 @@ export const authService = {
 
   logout: () =>
     api
-      .get('/api/v1/users/logout')
+      .post('/api/v1/users/logout')
       .then(res => res.data)
       .finally(() => {
         clearStoredToken();
@@ -194,7 +249,7 @@ export const userService = {
 export const bookingService = {
   getCheckoutSession: (tourId, payloadOrKey) => {
     let body = {};
-    let headers = {};
+    const headers = {};
     if (typeof payloadOrKey === 'string') {
       headers['idempotency-key'] = payloadOrKey;
     } else if (payloadOrKey && typeof payloadOrKey === 'object') {
@@ -234,7 +289,7 @@ export const reviewService = {
   delete: id => api.delete(`/api/v1/reviews/${id}`).then(res => res.data),
 };
 
-// ===== Tour Image Services (Cloudinary & Admin Image Management) =====
+// ===== Tour Image Services =====
 export const tourImageService = {
   getConfig: tourId => api.get(`/api/v1/tours/${tourId}/image-config`).then(res => res.data),
 

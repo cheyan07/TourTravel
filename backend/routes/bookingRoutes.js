@@ -1,50 +1,62 @@
 const express = require('express');
 const bookingController = require('./../controllers/bookingController');
 const authController = require('./../controllers/authController');
+const {
+  checkoutCreateLimiter,
+  paymentReconcileLimiter,
+  paymentVerifyLimiter,
+  sessionStatusLimiter,
+} = require('./../middleware/rateLimiters');
 
 const router = express.Router();
 
-// All booking routes below are protected (require valid JWT login)
+// All booking routes require valid JWT authentication
 router.use(authController.protect);
 
-// Modernized Checkout Session creation endpoint (POST) & backward-compatible GET alias
-// Restricted to users with verified email address
+// Checkout session creation (POST only; state-changing GET endpoint removed)
 router.post(
   '/checkout-session/:tourId',
   authController.requireVerifiedEmail,
-  bookingController.getCheckoutSession
-);
-router.get(
-  '/checkout-session/:tourId',
-  authController.requireVerifiedEmail,
+  checkoutCreateLimiter,
   bookingController.getCheckoutSession
 );
 
-// Secure payment verification endpoint (invoked on return from Stripe Hosted Checkout)
-router.post('/verify-session', bookingController.verifySession);
+// Explicit payment verification & reconciliation mutations (POST)
+router.post('/verify-session', paymentVerifyLimiter, bookingController.verifySession);
+router.post('/:bookingId/reconcile', paymentReconcileLimiter, bookingController.reconcileBooking);
 
-// Secure booking reconciliation endpoint (invoked by user on a pending booking attempt)
-router.post('/:bookingId/reconcile', bookingController.reconcileBooking);
+// Read-only payment status query
+router.get('/session-status/:sessionId', sessionStatusLimiter, bookingController.getSessionStatus);
 
-// Payment status verification endpoint (read-only query)
-router.get('/session-status/:sessionId', bookingController.getSessionStatus);
-
-// User bookings (returns all lifecycle states: paid, pending, failed, expired)
+// Authenticated customer bookings
 router.get('/my-bookings', bookingController.getMyBookings);
 router.get('/my-tours', bookingController.getMyTours);
 
-// Admin & Lead-guide only routes
-router.use(authController.restrictTo('admin', 'lead-guide'));
+// Admin payment discrepancy & refund endpoints
+router.get(
+  '/discrepancies',
+  authController.restrictTo('admin'),
+  bookingController.getPaymentDiscrepancies
+);
+router.patch(
+  '/discrepancies/:discrepancyId/resolve',
+  authController.restrictTo('admin'),
+  bookingController.resolvePaymentDiscrepancy
+);
+router.post('/:id/refund', authController.restrictTo('admin'), bookingController.refundBooking);
+
+// Admin & Lead-guide operational booking management (financial fields protected in controller)
+const restrictStaff = authController.restrictTo('admin', 'lead-guide');
 
 router
   .route('/')
-  .get(bookingController.getAllBookings)
-  .post(authController.requireVerifiedEmail, bookingController.createBooking);
+  .get(restrictStaff, bookingController.getAllBookings)
+  .post(restrictStaff, authController.requireVerifiedEmail, bookingController.createBooking);
 
 router
   .route('/:id')
-  .get(bookingController.getBooking)
-  .patch(bookingController.updateBooking)
-  .delete(bookingController.deleteBooking);
+  .get(restrictStaff, bookingController.getBooking)
+  .patch(restrictStaff, bookingController.updateBooking)
+  .delete(restrictStaff, bookingController.deleteBooking);
 
 module.exports = router;

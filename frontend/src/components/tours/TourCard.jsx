@@ -33,6 +33,8 @@ export default function TourCard({ tour, onViewManifest }) {
         return 'PAYMENT FAILED';
       case 'expired':
         return 'CHECKOUT EXPIRED';
+      case 'refunded':
+        return 'REFUNDED';
       default:
         return bookingMeta.paid ? 'AMOUNT PAID' : 'AMOUNT DUE';
     }
@@ -41,8 +43,12 @@ export default function TourCard({ tour, onViewManifest }) {
   // Suffix next to amount
   const getAmountSuffix = () => {
     if (!bookingMeta) return '/ PERSON';
-    if (effectivePaymentStatus === 'failed' || effectivePaymentStatus === 'expired') {
-      return 'UNPAID';
+    if (
+      effectivePaymentStatus === 'failed' ||
+      effectivePaymentStatus === 'expired' ||
+      effectivePaymentStatus === 'refunded'
+    ) {
+      return effectivePaymentStatus === 'refunded' ? 'REFUNDED' : 'UNPAID';
     }
     return 'TOTAL';
   };

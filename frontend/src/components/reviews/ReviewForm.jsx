@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Star, Send, AlertCircle } from 'lucide-react';
 import { reviewService } from '../../services/api';
+import { formatRateLimitErrorMessage } from '../../utils/rateLimitHelper';
 import { showToast } from '../ui/Toast';
 import LoadingSpinner from '../ui/LoadingSpinner';
 
@@ -31,7 +32,7 @@ export default function ReviewForm({ tourId, onReviewAdded }) {
       setErrorMsg('');
       if (onReviewAdded) await onReviewAdded();
     } catch (err) {
-      let friendlyMsg = err?.message || 'Failed to submit review.';
+      let friendlyMsg = formatRateLimitErrorMessage(err, 'Failed to submit review.');
       if (err?.status === 403) {
         friendlyMsg =
           err.message ||

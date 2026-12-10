@@ -1,285 +1,299 @@
-# TourTravel — Modern Adventure Tour Booking Platform
+# TourTravel — Guided Expedition & Private Group Booking Platform
 
-![TourTravel](https://img.shields.io/badge/TourTravel-v2.0-245C43?style=for-the-badge)
-![React](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![Vite](https://img.shields.io/badge/Vite-8.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-20+-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express-5.3-000000?style=for-the-badge&logo=express&logoColor=white)
-![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose%209-47A248?style=for-the-badge&logo=mongodb&logoColor=white)
-![Stripe](https://img.shields.io/badge/Stripe-Checkout%2023-635BFF?style=for-the-badge&logo=stripe&logoColor=white)
-![Mapbox](https://img.shields.io/badge/Mapbox-GL-000000?style=for-the-badge&logo=mapbox&logoColor=white)
+A full-stack MERN application built for booking independently organized **private group expeditions**. Built with **React 19 + Vite + Tailwind CSS v4** (`frontend/`, deployed on Vercel) and **Node.js + Express 5 + MongoDB/Mongoose 9** (`backend/`, deployed on Render), featuring hardened cross-origin authentication, idempotent Stripe Checkout payments, crash-recoverable webhooks, persistent MongoDB rate limiting, and durable transactional email delivery.
 
 ---
 
-## Overview
+## 1. Business Model & Architecture Overview
 
-**TourTravel** is a full-stack adventure-travel booking platform structured as an independently deployable **React + Vite + Tailwind CSS v4** frontend SPA (`frontend/`) and **Node.js + Express + MongoDB** REST API (`backend/`).
+### Private Group Tour Model
 
-Key capabilities include mandatory two-step **Email OTP registration** via SendGrid and React Email, atomic **MongoDB rolling-window rate limiting**, single and **group tour bookings** with Single Point of Contact (SPOC) snapshots, **Stripe Hosted Checkout** (`INR`) with idempotent webhook fulfillment, booking-gated **verified reviews**, **Cloudinary** image pipelines, interactive **Mapbox GL JS** 3D trail routes, and full dark/light theme support.
+TourTravel operates on a **private group tour booking model**:
 
----
+- Each customer books an independently organized tour for themselves and their chosen group of travelers (1 up to the tour's `maxGroupSize`).
+- `maxGroupSize` represents the **maximum number of travelers permitted within an individual booking**, rather than shared departure seat inventory across different customers.
+- There is no global shared seat locking or cross-customer capacity contention; instead, backend integrity guarantees ensure every individual booking stores an immutable snapshot of its SPOC contact details, traveler manifest (`name`, `age`), server-computed `pricePerPerson`, `totalPrice`, and `currency`.
 
-## Architecture & Tech Stack
+### Modular Monolithic MERN Stack
 
-```
-                       +----------------------------------------+
-                       |   React 19 + Vite 8 + Tailwind CSS 4   |
-                       |   (React Router v7, Axios Auth/CORS)   |
-                       +-------------------+--------------------+
-                                           |
-                                           | HTTPS JSON / HttpOnly Cookie + Bearer JWT
-                                           v
-                       +----------------------------------------+
-                       |      Express 5.3 REST API Backend      |
-                       | (Helmet, Rolling Rate Limit, Sanitize) |
-                       +--+-----------+-----------+-----------+--+
-                          |           |           |           |
-          +---------------+     +-----+     +-----+           +----------------+
-          v                     v           v                                  v
-+-------------------+  +-------------+  +-------------------+      +---------------------+
-| MongoDB Atlas     |  | Stripe 23   |  | SendGrid / React  |      | Cloudinary + Sharp  |
-| (Mongoose 9)      |  | (Checkout & |  | Email (or optional|      | (Buffer Validation  |
-| Tours, Users,     |  |  Webhooks)  |  | Mailtrap Dev SMTP)|      |  & CDN Asset Store) |
-| Bookings, Reviews,|  +-------------+  +-------------------+      +---------------------+
-| OTPs, RateBuckets |
-+-------------------+
-```
-
-### Frontend (`frontend/`)
-
-- **Framework & Routing**: React 19 + React Router v7 (`BrowserRouter`, `ProtectedRoute`, automatic scroll reset via `ScrollToTop`)
-- **Build & Tooling**: Vite 8.4, Tailwind CSS v4 (`@tailwindcss/vite`), Oxlint (`npm run lint`), Lucide React
-- **HTTP Client (`src/services/api.js`)**: Axios `1.22` with `withCredentials: true`, automatic `Authorization: Bearer` header fallback, response interceptors, and retry metadata parsing (`rateLimitHelper.js`)
-- **Maps**: Mapbox GL JS (`3.34`) rendering interactive daily trail waypoints and dynamic `day`/`night` Standard style synced to `ThemeContext`
-
-### Backend (`backend/`)
-
-- **Runtime & Framework**: Node.js `>=20.0.0`, Express `5.3.0`, ESM/CJS email bundle compiled via `esbuild`
-- **Database**: MongoDB Atlas (local MongoDB fallback scoped strictly to non-production) via Mongoose `9.13.3` and MongoDB Node Driver `7.x`
-- **Authentication & Verification**: Stateless JWT (`jsonwebtoken`) in `HttpOnly` secure cookies + JSON token fallback; CSPRNG 6-digit Email OTP verification (`PendingEmailVerification` + `OTP_SECRET` HMAC-SHA256)
-- **Payments**: Stripe `23.3.0` Hosted Checkout Sessions (`INR`) + raw-body `/webhook-checkout` (and `/api/v1/webhook-checkout`) signature verification + `StripeEvent` deduplication + atomic booking transition guard
-- **Media Storage**: Multer `2.5.0` memory storage + Sharp magic-byte validation + Cloudinary CDN uploads & cleanup
-- **Email Pipeline**: `EMAIL_PROVIDER=sendgrid` (default API delivery in dev and prod) or optional `EMAIL_PROVIDER=mailtrap` (`nodemailer` SMTP), rendering compiled React Email TypeScript templates (`dist/emails/index.js`)
-- **Hardening Middlewares**: `helmet`, `cors`, `express-mongo-sanitize`, custom XSS recursive sanitizer (`utils/xssSanitize.js`), `hpp`, `compression`, `express-rate-limit`, and atomic MongoDB `RateLimitBucket` rolling windows
+- **Frontend (`frontend/`)** — Deployed independently on **Vercel** (`vercel.json` SPA rewrites + security headers): React 19 SPA, Axios client with hybrid auth + CSRF interceptor (`src/services/api.js`), Mapbox GL JS route visualization, debounced tour search/filtering, Checkout initiation with stable client idempotency keys, and read-only session polling + explicit POST payment verification.
+- **Backend (`backend/`)** — Deployed independently on **Render**: Express 5 REST API (`app.js`, `server.js`) organized into thin controllers, focused domain services (`services/booking/*`, `services/rateLimit/*`, `services/email/*`, `services/tour/*`), Mongoose models, Helmet/CORS/Origin/CSRF security middleware, and React Email (`emails/*.tsx`) templates bundled with esbuild (`dist/emails/index.js`).
 
 ---
 
-## Implemented Features & Routes
+## 2. Authentication, Cross-Origin Architecture & Security Trade-Offs
 
-### Frontend Pages (`frontend/src/pages/`)
+### Hybrid Cross-Origin Authentication (`HttpOnly` Cookie + `localStorage` Bearer Fallback)
 
-- **Home (`/`)**: Editorial showcase featuring top-rated tours, live Mapbox route previews, and light/dark UI styling.
-- **Expedition Catalog (`/tours`)**: Parametric filtering by difficulty, budget (`price[lte]`), sort order, URL query sync, and instant client-side `useMemo` search across loaded results.
-- **Expedition Details (`/tour/:slug`)**: Interactive Mapbox trail waypoints, group booking selector (`1..maxGroupSize`), SPOC capture & multi-traveler roster form (`GroupBookingModal.jsx`), verified-booking review submission (`ReviewForm.jsx`), review edit/delete ownership & admin moderation controls (`ReviewCard.jsx`), and admin media management (`TourImageManager.jsx`).
-- **Authentication (`/signup`, `/login`, `/forgot-password`, `/reset-password/:token`)**: Two-step OTP signup with 60s server-synced cooldown timer, unverified-login detection with OTP resend shortcut, and token-based password reset.
-- **Personal Settings (`/me` — protected)**: Display name updates, verified-locked primary email display, Cloudinary avatar upload/reset, password change, and Admin/Lead-guide Tour Media Manager.
-- **Traveler Dashboard (`/my-tours` — protected)**: Single and group booking cards (`#REF`), SPOC & traveler roster modal (`BookingManifestModal.jsx`), Stripe `session_id` return verification polling, and manual payment reconciliation.
+Because the frontend (Vercel) and backend (Render) live on **different origins** (`https://<app>.vercel.app` and `https://<api>.onrender.com`), strict privacy browsers (Safari ITP, Firefox ETP, incognito Chromium) may block third-party `SameSite=None; Secure` cookies.
 
-### Key Backend API Endpoints
+To preserve reliability across all browsers without introducing a custom reverse proxy:
 
-- **Health & Root**: `GET /`, `GET /api/v1/health` (returns HTTP `200` when MongoDB is connected or `503` when disconnected)
-- **Users & Auth (`/api/v1/users`)**:
-  - `POST /signup/request-otp`, `POST /signup/resend-otp`, `POST /signup/complete`, `POST /signup`
-  - `POST /login`, `GET /logout`, `POST /forgotPassword`, `PATCH /resetPassword/:token`
-  - Protected: `GET /me`, `PATCH /updateMe` (name/phone/avatar; blocks silent email swaps), `PATCH /updateMyPassword`, `DELETE /deleteMe`, `DELETE /photo` / `/deletePhoto`
-  - Admin: CRUD on `/` and `/:id`
-- **Tours (`/api/v1/tours`)**:
-  - Public: `GET /`, `GET /slug/:slug`, `GET /:id`, `GET /top-5-cheap`, `GET /tour-stats`, `GET /tours-within/:distance/center/:latlng/unit/:unit`, `GET /distances/:latlng/unit/:unit`
-  - Nested Reviews: `/:tourId/reviews`
-  - Admin/Lead-guide: `POST /`, `PATCH /:id`, `DELETE /:id`, plus Cloudinary image management (`/:id/image-config`, `/:id/image-cover`, `/:id/images`, `/:id/image-urls`)
-- **Reviews (`/api/v1/reviews` & `/api/v1/tours/:tourId/reviews`)**:
-  - `GET /`, `GET /:id`
-  - `POST /` (authenticated travelers with a verified paid booking for that exact tour)
-  - `PATCH /:id`, `DELETE /:id` (strictly review owner or `admin` moderation; immutable `user`/`tour` fields)
-- **Bookings & Stripe (`/api/v1/bookings` & webhooks)**:
-  - `POST /webhook-checkout` & `POST /api/v1/webhook-checkout` (raw payload verified via `STRIPE_WEBHOOK_SECRET`)
-  - Protected & Verified (`requireVerifiedEmail`): `POST|GET /checkout-session/:tourId`
-  - Protected: `POST /verify-session`, `POST /:bookingId/reconcile`, `GET /session-status/:sessionId`, `GET /my-bookings`, `GET /my-tours`, plus Admin/Lead-guide booking CRUD
+1. **Primary Transport (`HttpOnly` JWT Cookie)**: Login and OTP signup completion set an `HttpOnly` `jwt` cookie (`SameSite=None; Secure` on HTTPS/production, `SameSite=Lax` on local HTTP) plus an `HttpOnly` `tt_csrf` nonce cookie.
+2. **Fallback Transport (`localStorage` Bearer Token)**: Responses also return the signed `HS256` JWT in JSON (`token`). `frontend/src/services/api.js` stores this token as a fallback and sends `Authorization: Bearer <token>` on Axios requests.
+3. **Strict Transport Precedence (`authController.protect`)**: When an explicit `Authorization: Bearer ...` header is present, it takes strict precedence and **never silently falls back** to the `jwt` cookie if invalid or malformed.
+4. **Password-Change Session Invalidation**: Both `updateMyPassword` and `resetPassword` update `passwordChangedAt` (rejecting older JWTs whose `iat` precedes the password change) and issue fresh tokens.
+
+#### Security Trade-Offs of the `localStorage` Fallback
+
+- **Trade-off**: Unlike `HttpOnly` cookies, any token stored in `localStorage` can be read by JavaScript executing in the same origin if an XSS vulnerability occurs.
+- **Compensating Controls**:
+  - Zero `dangerouslySetInnerHTML` in React components and automatic React JSX escaping.
+  - Backend input sanitization (`express-mongo-sanitize`, custom HTML entity encoder `xssSanitize`, `hpp`).
+  - Strict Helmet CSP (`frameAncestors: ['none']`, `formAction: ['self']`, `objectSrc: ['none']`, no insecure `http:` script sources) plus Vercel frontend headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
+  - Bounded JWT lifetime (`JWT_EXPIRES_IN=90d`) and immediate logout clearing (`POST /api/v1/users/logout` clears cookies on server and removes cached client tokens).
+
+### CSRF & Origin Protection (`csrfProtection.js`, `originPolicy.js`)
+
+- Every browser request with an `Origin` (or `Referer`) header is checked against explicit trusted origins (`FRONTEND_URL` and comma-separated `CORS_ORIGINS`). **Permissive production wildcards are disabled**: if `FRONTEND_URL`/`CORS_ORIGINS` are empty in `production`, CORS and Origin checks reject cross-origin browser requests (`403`).
+- Cookie-authenticated state-changing requests (`POST`, `PUT`, `PATCH`, `DELETE` using `jwt` cookie without an explicit Bearer header) must supply a matching HMAC-SHA256 `X-CSRF-Token` derived from the `HttpOnly` `tt_csrf` nonce cookie (`crypto.timingSafeEqual`).
+- The SPA captures `X-CSRF-Token` from login, signup completion, `/api/v1/users/me`, or bootstraps it via `GET /api/v1/csrf-token` before issuing cookie-authenticated mutations.
+- Raw-body Stripe webhooks (`/webhook-checkout`, `/api/v1/webhook-checkout`) bypass CSRF/Origin browser checks and rely strictly on Stripe's cryptographic `Stripe-Signature` verification.
 
 ---
 
-## Security & Rate-Limiting Policies
+## 3. Stripe Payment Architecture, Idempotency & State Machine
 
-OTP, login failure, and password-reset protections use atomic MongoDB `RateLimitBucket` rolling-window operations (`services/rateLimit/rollingWindowService.js`) with HMAC-hashed email/IP identifiers so counters survive restarts and concurrent requests cannot bypass limits:
+### Checkout Session Idempotency (`checkoutService.js`)
 
-| Operation                                     | Limit | Window               | Scope              |
-| --------------------------------------------- | ----- | -------------------- | ------------------ |
-| Signup OTP request + resend (shared)          | 5     | 1 hour (rolling)     | Normalized Email   |
-| Signup OTP resend cooldown                    | 1     | 60 seconds           | Normalized Email   |
-| OTP delivery requests                         | 30    | 1 hour (rolling)     | Trusted Client IP  |
-| OTP incorrect verification guesses            | 5     | OTP lifetime (10m)   | Pending OTP record |
-| OTP incorrect guesses across codes            | 10    | 1 hour (rolling)     | Normalized Email   |
-| OTP verification attempts                     | 30    | 1 hour (rolling)     | Trusted Client IP  |
-| Login failures                                | 5     | 15 minutes (rolling) | Email + Trusted IP |
-| Login failures                                | 30    | 15 minutes (rolling) | Trusted Client IP  |
-| Password reset requests                       | 3     | 1 hour (rolling)     | Normalized Email   |
-| Password reset requests                       | 10    | 1 hour (rolling)     | Trusted Client IP  |
-| General `/api` traffic (`express-rate-limit`) | 600   | 15 minutes           | Trusted Client IP  |
-| Invalid webhook flood guard (`4xx` only)      | 60    | 1 minute             | Trusted Client IP  |
+- Legacy `GET /api/v1/bookings/checkout-session/:tourId` has been **removed**; checkout sessions are created exclusively via `POST /api/v1/bookings/checkout-session/:tourId`.
+- Clients pass a validated `Idempotency-Key` header or body (`8–128` characters matching `^[A-Za-z0-9_.:-]+$`). `GroupBookingModal.jsx` persists one attempt fingerprint + key across retries of the same reservation payload.
+- **Canonical Payload Hashing (`requestHash`)**: Server computes a SHA-256 hash across `{ tourId, userId, numberOfTravelers, pricePerPerson, totalPrice, currency, spoc, travelers }`. Reusing an existing `idempotencyKey` with different booking details or pricing returns **`409 Conflict`**.
+- **Booking-First Atomic Persistence & Timeout Recovery**:
+  1. Server allocates the MongoDB `Booking._id` upfront and sets deterministic `stripeIdempotencyKey = chk_<bookingId>`.
+  2. Server inserts the `Booking` (guarded by unique partial index `{ user: 1, idempotencyKey: 1 }`; concurrent `E11000` duplicates gracefully load the winning record).
+  3. Server safely supersedes older open pending sessions for that `(user, tour)` — expiring open Stripe sessions or fulfilling them immediately if a race already completed payment on Stripe.
+  4. Stripe session creation runs with `{ idempotencyKey: "chk_<bookingId>" }`. If a network timeout happens after Stripe created the session (before MongoDB stores `stripeCheckoutSessionId`), retrying the checkout request recovers the **exact same Stripe session** using `chk_<bookingId>` rather than double-charging or creating duplicate bookings.
 
----
+### Payment Integrity Validation (`paymentStateService.js`)
 
-## Repository Structure
+Before any booking transitions to `paid` (via webhook, `POST /verify-session`, or `POST /:bookingId/reconcile`), `verifyPaymentIntegrity` validates:
 
-```
-tourtravel/
-├── backend/                          # Independent Express + MongoDB REST API
-│   ├── controllers/                  # auth, booking, error, handlerFactory, review, tour, user
-│   ├── dev-data/data/                # import-dev-data.js + tours/reviews seed JSON
-│   ├── dist/                         # Compiled CommonJS email bundle (`npm run build`)
-│   ├── emails/                       # React Email TypeScript components, templates & previews
-│   ├── middleware/                   # rateLimiters.js (global API, webhook abuse, signup)
-│   ├── models/                       # Tour, User, Booking, Review, PendingEmailVerification, RateLimitBucket, StripeEvent
-│   ├── public/img/users/             # Default avatar fallback asset served via express.static
-│   ├── routes/                       # bookingRoutes, reviewRoutes, tourRoutes, userRoutes
-│   ├── services/
-│   │   ├── email/                    # email.config, email.renderer, email.service + sendgrid/mailtrap adapters
-│   │   └── rateLimit/                # otpService, authRateLimitService, rollingWindowService
-│   ├── utils/                        # apiFeatures, appError, catchAsync, cloudinary, email, rateLimitKey, stripe, xssSanitize
-│   ├── .env.example                  # Backend env template
-│   ├── .gitignore                    # Standalone backend gitignore
-│   ├── Procfile                      # Process command (`web: node server.js`)
-│   ├── app.js                        # Express app, security middleware, webhooks & routes
-│   ├── package.json                  # Backend manifest & scripts
-│   └── server.js                     # Startup env check, Atlas/dev DB connection, graceful shutdown
-│
-├── frontend/                         # Independent React 19 + Vite 8 + Tailwind v4 SPA
-│   ├── public/                       # logo.jpg, _redirects, default user avatar
-│   ├── src/
-│   │   ├── components/               # admin, booking, layout, maps, navigation, reviews, tours, ui
-│   │   ├── contexts/                 # AuthContext, ThemeContext
-│   │   ├── pages/                    # Home, Tours, TourDetail, Login, Signup, Account, MyTours, Forgot/ResetPassword, NotFound
-│   │   ├── services/api.js           # Centralized Axios client, auth headers & error handling
-│   │   └── utils/                    # imageHelper.js, rateLimitHelper.js
-│   ├── .env.example                  # Frontend public env template
-│   ├── .gitignore                    # Standalone frontend gitignore
-│   ├── .oxlintrc.json                # Oxlint configuration
-│   ├── vercel.json                   # Vercel SPA routing rewrites
-│   ├── vite.config.js                # Vite config & local `/api` dev proxy
-│   └── package.json                  # Frontend manifest & scripts
-│
-├── .gitignore                        # Root workspace gitignore
-├── .prettierignore                   # Prettier exclusion rules
-├── .prettierrc                       # Repository formatting rules (`singleQuote`, `tabWidth: 2`, `lf`)
-├── package.json                      # Workspace helper, lint & Prettier scripts
-└── readme.md                         # Project documentation
-```
+1. `session.mode === 'payment'` and `session.payment_status === 'paid'`.
+2. **Expected Amount in Minor Units**: `session.amount_total === rupeesToPaise(booking.totalPrice)`. Server **never overwrites** booking prices with Stripe's returned amount.
+3. **Expected Currency**: `session.currency.toLowerCase() === booking.currency.toLowerCase()`.
+4. **Session Identity**: Matches persisted `booking.stripeCheckoutSessionId`.
+5. **Booking, User & Tour Identity**: Matches `metadata.bookingId`, `client_reference_id`, `metadata.userId`/`customer_email`, and `metadata.tourId`.
+
+Any mismatch preserves original financial records untouched, creates a persistent **`PaymentDiscrepancy`** document (`amount_mismatch`, `currency_mismatch`, `session_mismatch`, `identity_mismatch`, `duplicate_payment_conflict`, `refunded_booking_conflict`, or `unmapped_paid_session`), sets `hasPaymentDiscrepancy: true`, and returns `409 Conflict` for manual/admin reconciliation.
+
+### Payment Lifecycle States & Field Protection
+
+Allowed transitions enforced by `paymentStateService.js`:
+
+- `pending` -> `paid` | `failed` | `expired`
+- `failed` | `expired` -> `paid` (only when a verified paid Stripe session matching the immutable snapshot arrives)
+- `paid` -> `refunded` (exclusively via admin `POST /api/v1/bookings/:id/refund`)
+- `refunded` -> terminal (stale paid events cannot restore `refunded`; instead flagged as `refunded_booking_conflict`)
+
+Delayed `checkout.session.expired` or `checkout.session.async_payment_failed` events cannot overwrite `paid` bookings (`ignored_stale`). Generic CRUD `PATCH /api/v1/bookings/:id` blocks all protected financial/ownership fields (`price`, `pricePerPerson`, `totalPrice`, `currency`, `paid`, `paymentStatus`, `paidAt`, `refundedAt`, `stripeCheckoutSessionId`, `stripePaymentIntentId`, `idempotencyKey`, `requestHash`, `stripeIdempotencyKey`, `user`, `tour`, `numberOfTravelers`, etc.), and `DELETE /api/v1/bookings/:id` blocks deletion of `paid` or `refunded` bookings.
+
+### Durable Webhook Deduplication & Recovery (`webhookService.js`)
+
+- Mounted **before** `express.json()` with `express.raw({ type: 'application/json', limit: '256kb' })` so raw bytes pass signature validation (`stripe.webhooks.constructEvent`).
+- **Lease-Based Processing State Machine (`StripeEvent`)**:
+  - Each event starts as `processing` with a 60-second `leaseExpiresAt`.
+  - A `StripeEvent` is marked `completed` **only after** durable booking fulfillment/transition finishes.
+  - On transient failure, `StripeEvent` transitions to `failed` and the endpoint returns **`500`** so Stripe retries delivery cleanly.
+  - On retry (or if a worker crashes and `leaseExpiresAt` expires), the event is atomically reclaimed and resumed.
+  - Concurrent duplicate deliveries for an in-flight event return **`503`** with `Retry-After: 5`; already-completed duplicates return **`200 { received: true, duplicate: true }`**.
+- **Supported Required Stripe Events**:
+  - `checkout.session.completed`
+  - `checkout.session.async_payment_succeeded`
+  - `checkout.session.async_payment_failed`
+  - `checkout.session.expired`
+
+### Durable Confirmation Email Outbox (`emailOutbox.service.js`)
+
+- Payment confirmation emails are enqueued into the MongoDB **`EmailDelivery`** collection keyed by unique `dedupeKey` (`booking_confirmation:<bookingId>`).
+- Email delivery happens non-blocking **after** fulfillment succeeds; SMTP/SendGrid outages never invalidate a successful payment.
+- A background worker (`startEmailRetryWorker`) retries `failed` or stale `processing` deliveries every 30s with bounded exponential backoff (`[15s, 60s, 3m, 10m]`, `maxAttempts: 5`).
 
 ---
 
-## Setup & Local Execution
+## 4. API Endpoints Reference
 
-### Prerequisites
+### System & Security
 
-- **Node.js**: `v20.0.0` or higher (`npm >= 10.0.0`)
-- **MongoDB**: MongoDB Atlas connection URI (or local MongoDB at `mongodb://127.0.0.1:27017/tourtravel`)
+| Method | Path                 | Auth          | Purpose                                                        |
+| ------ | -------------------- | ------------- | -------------------------------------------------------------- |
+| `GET`  | `/`                  | Public        | API status banner                                              |
+| `GET`  | `/api/v1/health`     | Public        | Readiness check (`200` when MongoDB connected, `503` degraded) |
+| `GET`  | `/api/v1/csrf-token` | Public/Cookie | Issues `tt_csrf` nonce cookie + `X-CSRF-Token` header/JSON     |
 
-### 1. Install Dependencies
+### Authentication & Users (`/api/v1/users`)
 
-Install dependencies across the separated packages (and optionally root Prettier):
+| Method             | Path                     | Auth     | Purpose                                                                |
+| ------------------ | ------------------------ | -------- | ---------------------------------------------------------------------- |
+| `POST`             | `/signup/request-otp`    | Public   | Issues 6-digit OTP email for registration                              |
+| `POST`             | `/signup/resend-otp`     | Public   | Resends OTP (enforces 60s cooldown & 5/1h cap)                         |
+| `POST`             | `/signup/complete`       | Public   | Verifies OTP atomically & completes verified account                   |
+| `POST`             | `/signup`                | Public   | Disabled (`400`) — directs clients to OTP signup flow                  |
+| `POST`             | `/login`                 | Public   | Authenticates user with atomic brute-force reservation (`5/15m` combo) |
+| `POST`             | `/logout`                | Public   | Clears `jwt` and `tt_csrf` cookies (`GET /logout` removed -> `404`)    |
+| `POST`             | `/forgotPassword`        | Public   | Sends password reset token (`3/1h` email, `10/1h` IP)                  |
+| `PATCH`            | `/resetPassword/:token`  | Public   | Resets password and invalidates prior JWTs                             |
+| `GET`              | `/me`                    | User JWT | Returns current user + refreshes CSRF header                           |
+| `PATCH`            | `/updateMe`              | User JWT | Updates name/email/phone and optional profile image upload             |
+| `PATCH`            | `/updateMyPassword`      | User JWT | Updates password cleanly & rotates tokens                              |
+| `DELETE`           | `/deleteMe`              | User JWT | Deactivates account (`active: false`)                                  |
+| `DELETE`           | `/photo`, `/deletePhoto` | User JWT | Removes profile photo from Cloudinary & user doc                       |
+| `GET/POST`         | `/`                      | Admin    | Lists or creates user accounts                                         |
+| `GET/PATCH/DELETE` | `/:id`                   | Admin    | Inspects, updates, or deletes user by ID                               |
+
+### Tours & Reviews (`/api/v1/tours`, `/api/v1/reviews`)
+
+| Method                  | Path                                                                       | Auth                     | Purpose                                           |
+| ----------------------- | -------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------- |
+| `GET`                   | `/api/v1/tours`                                                            | Public                   | Filterable, sortable, paginated tour catalog      |
+| `GET`                   | `/api/v1/tours/top-5-cheap`                                                | Public                   | Top 5 high-rated affordable tours alias           |
+| `GET`                   | `/api/v1/tours/tour-stats`                                                 | Public                   | Aggregate difficulty statistics                   |
+| `GET`                   | `/api/v1/tours/tours-within/:distance/center/:latlng/unit/:unit`           | Public                   | Geospatial radius query                           |
+| `GET`                   | `/api/v1/tours/distances/:latlng/unit/:unit`                               | Public                   | Geospatial distance calculation                   |
+| `GET`                   | `/api/v1/tours/slug/:slug`                                                 | Public                   | Single tour lookup by slug with populated reviews |
+| `GET`                   | `/api/v1/tours/:id`                                                        | Public                   | Single tour lookup by ID                          |
+| `GET`                   | `/api/v1/tours/monthly-plan/:year`                                         | Admin, Lead-Guide, Guide | Monthly itinerary plan breakdown                  |
+| `POST`                  | `/api/v1/tours`                                                            | Admin, Lead-Guide        | Creates tour                                      |
+| `PATCH/DELETE`          | `/api/v1/tours/:id`                                                        | Admin, Lead-Guide        | Updates or deletes tour                           |
+| `GET/POST/DELETE/PATCH` | `/api/v1/tours/:id/image-config`, `/image-cover`, `/images`, `/image-urls` | Admin, Lead-Guide        | Cloudinary cover & gallery asset management       |
+| `GET`                   | `/api/v1/reviews`, `/api/v1/tours/:tourId/reviews`                         | Public                   | Reads reviews                                     |
+| `POST`                  | `/api/v1/reviews`, `/api/v1/tours/:tourId/reviews`                         | User (Paid booking)      | Creates verified customer review                  |
+| `PATCH/DELETE`          | `/api/v1/reviews/:id`, `/api/v1/tours/:tourId/reviews/:id`                 | Author or Admin          | Updates or deletes review                         |
+
+### Bookings & Stripe Webhooks (`/api/v1/bookings`, `/webhook-checkout`)
+
+| Method             | Path                                                    | Auth              | Purpose                                                                                                  |
+| ------------------ | ------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
+| `POST`             | `/api/v1/bookings/checkout-session/:tourId`             | Verified User     | Creates or idempotently recovers Stripe Checkout session (`GET` removed -> `404`)                        |
+| `POST`             | `/api/v1/bookings/verify-session`                       | User/Admin        | Verifies Stripe session integrity & fulfills booking if valid (`409` on discrepancy)                     |
+| `POST`             | `/api/v1/bookings/:bookingId/reconcile`                 | Owner/Admin       | Reconciles pending or discrepancy-flagged bookings against Stripe                                        |
+| `GET`              | `/api/v1/bookings/session-status/:sessionId`            | Owner/Admin       | **Strictly read-only** payment & Stripe session status check                                             |
+| `GET`              | `/api/v1/bookings/my-bookings`, `/my-tours`             | User JWT          | Lists authenticated customer's bookings                                                                  |
+| `GET`              | `/api/v1/bookings/discrepancies`                        | Admin             | Lists `open` (or `all`/`resolved`/`ignored`) payment discrepancies                                       |
+| `PATCH`            | `/api/v1/bookings/discrepancies/:discrepancyId/resolve` | Admin             | Marks a discrepancy `resolved` or `ignored`                                                              |
+| `POST`             | `/api/v1/bookings/:id/refund`                           | Admin             | Transitions `paid` -> `refunded` & resolves open discrepancies                                           |
+| `GET/POST`         | `/api/v1/bookings`                                      | Admin, Lead-Guide | Operational list & protected admin booking creation (server pricing enforced)                            |
+| `GET/PATCH/DELETE` | `/api/v1/bookings/:id`                                  | Admin, Lead-Guide | Inspects, updates non-financial metadata only (`400` on payment fields), or deletes unpaid bookings only |
+| `POST`             | `/webhook-checkout`, `/api/v1/webhook-checkout`         | Stripe Signature  | Raw JSON webhook processor (`256kb` limit)                                                               |
+
+---
+
+## 5. Rate-Limiting Policies
+
+Security-sensitive rolling-window rate limiters persist counters in MongoDB (`RateLimitBucket`, keyed by HMAC-SHA256 hashed identifiers) using atomic aggregation-pipeline updates:
+
+- **Fail-Closed Outage Safety (`production`)**: When `NODE_ENV=production` and MongoDB is disconnected or rate-limit indexes are unready, persistent security rate limiters return **`503 Service Unavailable`** rather than silently falling back to process-local memory.
+- **Trusted Proxy Defense (`TRUST_PROXY`)**: Express defaults `trust proxy` to `1` in production (single proxy hop on Render) and `false` otherwise unless explicitly configured — preventing `X-Forwarded-For` header spoofing.
+
+| Operation / Scope                                        | Limit                  | Window       | Tracking Key     | Special Rules                                                                         |
+| -------------------------------------------------------- | ---------------------- | ------------ | ---------------- | ------------------------------------------------------------------------------------- |
+| Global `/api` Traffic                                    | `600`                  | `15 minutes` | Client IP        | Skips Stripe webhook endpoints                                                        |
+| Stripe Webhooks                                          | `60`                   | `1 minute`   | Client IP        | Counts invalid (`4xx`) requests only (`skipSuccessfulRequests` for `<400` or `>=500`) |
+| Legacy `POST /signup`                                    | `5`                    | `1 hour`     | Client IP        | —                                                                                     |
+| OTP Request / Resend (Email)                             | `5` (+ `60s` cooldown) | `1 hour`     | Email (HMAC)     | Atomic pre-dispatch reserve; released if mail provider errors                         |
+| OTP Request / Resend (IP)                                | `30`                   | `1 hour`     | Client IP (HMAC) | Atomic pre-dispatch reserve                                                           |
+| OTP Verify Fail (Email)                                  | `10`                   | `1 hour`     | Email (HMAC)     | Max `5` wrong guesses per OTP; valid OTP releases reservation                         |
+| OTP Verify Fail (IP)                                     | `30`                   | `1 hour`     | Client IP (HMAC) | Released on valid OTP                                                                 |
+| Login Fail (Email + IP)                                  | `5`                    | `15 minutes` | Email\|IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
+| Login Fail (IP)                                          | `30`                   | `15 minutes` | Client IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
+| Login Distributed (Email)                                | `15`                   | `15 minutes` | Email (HMAC)     | Rolling window across IPs; no permanent account lockout                               |
+| Password Reset (Email)                                   | `3`                    | `1 hour`     | Email (HMAC)     | —                                                                                     |
+| Password Reset (IP)                                      | `10`                   | `1 hour`     | Client IP (HMAC) | —                                                                                     |
+| Checkout Creation (`POST /checkout-session/:tourId`)     | `5`                    | `10 minutes` | User ID (HMAC)   | Bypasses consumption on replay of existing `(user, idempotencyKey)` booking           |
+| Payment Reconciliation (`POST /:bookingId/reconcile`)    | `10`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
+| Payment Verification (`POST /verify-session`)            | `15`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
+| Stripe Session Status (`GET /session-status/:sessionId`) | `30`                   | `1 minute`   | User ID (HMAC)   | Debounced frontend polling safe                                                       |
+| Review Creation (`POST`)                                 | `5`                    | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
+| Review Updates (`PATCH`)                                 | `10`                   | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
+| Profile Image Upload (`PATCH /updateMe`)                 | `5`                    | `1 hour`     | User ID (HMAC)   | Only increments when `req.file` is present                                            |
+| Tour Search & Filtering                                  | `60`                   | `1 minute`   | Client IP        | Applied with 300ms frontend price-slider debouncing                                   |
+
+---
+
+## 6. MongoDB Indexes & Atomic Operations
+
+On startup, `server.js` invokes `ensureDatabaseIndexes()` (`init()` + `syncIndexes()` on `Booking` and `StripeEvent`) before binding HTTP:
+
+| Collection                  | Key Indexes                                                                                                                                                                                                                                    | Purpose                                                                                                                                      |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bookings`                  | `{ user: 1, idempotencyKey: 1 }` (`unique`, `partialFilterExpression: { idempotencyKey: { $type: 'string' } }`); `{ stripeCheckoutSessionId: 1 }` (`unique`, `sparse`); `{ user: 1, createdAt: -1 }`; `{ user: 1, tour: 1, paymentStatus: 1 }` | Prevents concurrent duplicate checkouts for identical `(user, idempotencyKey)` while allowing multiple unrelated group bookings              |
+| `stripeevents`              | `{ eventId: 1 }` (`unique`); `{ status: 1 }`; `{ leaseExpiresAt: 1 }`; `{ completedAt: 1 }` (`expireAfterSeconds: 2592000`, partial `status: 'completed'`)                                                                                     | Guarantees idempotent event claims and lease-based crash recovery; TTL prunes completed records after 30 days while retaining failed records |
+| `paymentdiscrepancies`      | `{ stripeCheckoutSessionId: 1, reason: 1 }` (`unique`, partial string filter); `{ booking: 1 }`; `{ user: 1 }`; `{ status: 1 }`                                                                                                                | Deduplicates identical mismatch reports per Stripe session for admin review                                                                  |
+| `emaildeliveries`           | `{ dedupeKey: 1 }` (`unique`); `{ booking: 1 }`; `{ status: 1, nextRetryAt: 1 }`                                                                                                                                                               | Prevents duplicate booking confirmation emails and indexes outbox retry scans                                                                |
+| `ratelimitbuckets`          | `{ keyHash: 1 }` (`unique`); `{ scope: 1 }`; `{ expiresAt: 1 }` (`expireAfterSeconds: 0`)                                                                                                                                                      | Atomic single-document aggregation-pipeline sliding window updates & TTL cleanup                                                             |
+| `pendingemailverifications` | `{ email: 1 }`; `{ expiresAt: 1 }`; `{ isUsed: 1 }`; `{ createdAt: 1 }` (`expireAfterSeconds: 3600`)                                                                                                                                           | Atomic OTP attempt locking and 1-hour TTL expiration                                                                                         |
+| `reviews`                   | `{ tour: 1, user: 1 }` (`unique`)                                                                                                                                                                                                              | Enforces one review per user per tour                                                                                                        |
+| `tours`                     | `{ name: 1 }` (`unique`); `{ slug: 1 }`; `{ price: 1, ratingsAverage: -1 }`; `{ startLocation: '2dsphere' }`                                                                                                                                   | Catalog lookup, sorting, and geospatial filtering                                                                                            |
+| `users`                     | `{ email: 1 }` (`unique`)                                                                                                                                                                                                                      | Account lookup and uniqueness                                                                                                                |
+
+---
+
+## 7. Environment Variables & Deployment (Vercel + Render)
+
+### Backend Environment Variables (`backend/config.env` / Render Dashboard)
+
+Copy `backend/.env.example` to `backend/config.env` for local development (never commit real `.env` or `config.env` files).
+
+- **Core / Network**: `NODE_ENV`, `PORT` (`3000`), `TRUST_PROXY` (`1` on Render, `false` locally), `FRONTEND_URL` (primary frontend origin, required in production), `CORS_ORIGINS` (optional comma-separated extra origins)
+- **Database**: `DATABASE`, `DATABASE_PASSWORD`, `DATABASE_LOCAL`
+- **Security Secrets (min 32 chars in production)**: `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_IN`, `OTP_SECRET`, optional `RATE_LIMIT_SECRET`, optional `CSRF_SECRET`, optional `RATE_LIMIT_ALLOW_MEMORY_FALLBACK` (`false`)
+- **Stripe**: `STRIPE_MODE` (`test` or `live`), `STRIPE_CURRENCY` (`inr`), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (must start with `whsec_`)
+- **Email (`SendGrid` in production / `Mailtrap` dev option)**: `EMAIL_PROVIDER`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`, `SENDGRID_API_KEY`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`
+- **Cloudinary**: `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+
+### Frontend Environment Variables (`frontend/.env` / Vercel Dashboard)
+
+Copy `frontend/.env.example` to `frontend/.env`:
+
+- `VITE_API_BASE_URL` — Backend API base URL (e.g. `http://localhost:3000` locally, `https://<service>.onrender.com` in production)
+- `VITE_MAPBOX_TOKEN` — Mapbox public token for interactive tour maps
+
+### Render (Backend) Deployment Checklist
+
+1. Root Directory: `backend` (or run monorepo root scripts).
+2. Build Command: `npm install && npm run build:emails`
+3. Start Command: `npm start` (`node server.js`)
+4. Configure all required production env vars (`NODE_ENV=production`, `TRUST_PROXY=1`, `FRONTEND_URL=https://<your-vercel-domain>`, strong 32+ char `JWT_SECRET`/`OTP_SECRET`, MongoDB `DATABASE`, Stripe live/test keys, SendGrid, Cloudinary).
+5. Note on MongoDB index migration: `Booking.syncIndexes()` and `StripeEvent.syncIndexes()` run automatically on boot (`server.js`). For high-volume existing clusters, run index sync during a low-traffic deploy window if pre-existing duplicate `idempotencyKey` strings need cleanup first.
+
+### Vercel (Frontend) Deployment Checklist
+
+1. Root Directory: `frontend`
+2. Build Command: `npm run build`
+3. Output Directory: `dist`
+4. Set `VITE_API_BASE_URL` to your Render backend URL and `VITE_MAPBOX_TOKEN`. `frontend/vercel.json` handles SPA rewrites and security headers.
+
+### Stripe Dashboard Webhook Setup
+
+Add a Webhook Endpoint pointing to `https://<your-render-domain>/webhook-checkout` (or `/api/v1/webhook-checkout`) and subscribe to all 4 required events:
+
+1. `checkout.session.completed`
+2. `checkout.session.async_payment_succeeded`
+3. `checkout.session.async_payment_failed`
+4. `checkout.session.expired`
+
+Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
+
+---
+
+## 8. Local Development & Verification Commands
 
 ```bash
-# Root Prettier tooling (optional, needed for `npm run format` / `format:check`)
+# Install dependencies (run in root, backend, and frontend)
 npm install
+npm --prefix backend install
+npm --prefix frontend install
 
-# Backend & Frontend dependencies
-npm run install:backend
-npm run install:frontend
+# Start backend dev server (port 3000) & frontend Vite dev server (port 5173)
+npm --prefix backend run dev
+npm --prefix frontend run dev
+
+# Build email templates & frontend production bundle
+npm run build
+
+# Lint frontend (oxlint) and check formatting (Prettier)
+npm run lint:frontend
+npm run format:check
 ```
 
-### 2. Configure Environment Variables
-
-**Backend (`backend/config.env`)**: Copy `backend/.env.example` to `backend/config.env` and set your credentials (`DATABASE`, `DATABASE_PASSWORD`, `JWT_SECRET`, `OTP_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `EMAIL_PROVIDER`, `SENDGRID_API_KEY`, `EMAIL_FROM`, `CLOUDINARY_*`):
-
-```env
-NODE_ENV=development
-PORT=3000
-FRONTEND_URL=http://localhost:5173
-EMAIL_PROVIDER=sendgrid
-STRIPE_MODE=test
-STRIPE_CURRENCY=inr
-```
-
-**Frontend (`frontend/.env`)**: Copy `frontend/.env.example` to `frontend/.env`:
-
-```env
-VITE_API_BASE_URL=http://localhost:3000
-VITE_MAPBOX_TOKEN=your_mapbox_public_token_here
-```
-
-### 3. Build Emails & Run Development Servers
-
-```bash
-# Optional: compile React Email templates into backend/dist/emails/index.js
-npm run build:backend
-
-# Preview React Email templates locally
-npm --prefix backend run email:dev
-
-# Terminal 1 — Backend API (http://localhost:3000)
-npm run dev:backend
-
-# Terminal 2 — Frontend Vite Dev Server (http://localhost:5173)
-npm run dev:frontend
-```
-
----
-
-## Code Quality & Workspace Scripts
-
-### Workspace Scripts (Run from Repository Root)
-
-| Script        | Command                 | Purpose                                                                                          |
-| ------------- | ----------------------- | ------------------------------------------------------------------------------------------------ |
-| Full build    | `npm run build`         | Compiles backend email bundle (`dist/emails/index.js`) & Vite frontend bundle (`frontend/dist/`) |
-| Frontend lint | `npm run lint:frontend` | Runs `oxlint` across `frontend/src`                                                              |
-| Format write  | `npm run format`        | Applies `.prettierrc` formatting across root, `backend/`, and `frontend/`                        |
-| Format check  | `npm run format:check`  | Verifies Prettier compliance across tracked files                                                |
-
----
-
-## Deploying Backend & Frontend Separately
-
-Because `backend/` and `frontend/` are self-contained packages with dedicated lockfiles, deploy each directory to its own host:
-
-### Backend (Render)
-
-1. **Root Directory**: `backend`
-2. **Build Command**: `npm ci && npm run build` (compiles React Email templates into `dist/emails/index.js`)
-3. **Start Command**: `npm start` (`node server.js`)
-4. **Health Check Path**: `/api/v1/health` (verifies Express + active MongoDB connection)
-5. **Required Environment Variables**:
-   - `NODE_ENV=production`
-   - `TRUST_PROXY=1` (matches Render's single reverse-proxy hop for accurate IP rate limiting)
-   - `FRONTEND_URL=https://your-frontend-app.vercel.app`
-   - `CORS_ORIGINS=https://preview-your-app.vercel.app` _(optional comma-separated extra origins)_
-   - `DATABASE`, `DATABASE_PASSWORD` _(if `<PASSWORD>` placeholder is present in URI)_
-   - `JWT_SECRET` _(min 32 chars)_, `JWT_EXPIRES_IN`, `JWT_COOKIE_EXPIRES_IN`
-   - `OTP_SECRET` _(min 32 chars)_, `RATE_LIMIT_SECRET` _(optional)_
-   - `EMAIL_PROVIDER=sendgrid`, `SENDGRID_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME`, `EMAIL_REPLY_TO`
-   - `STRIPE_MODE=test`, `STRIPE_CURRENCY=inr`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
-6. **Stripe Webhook**: Register `https://your-backend-service.onrender.com/webhook-checkout` for `checkout.session.completed`.
-
-### Frontend (Vercel)
-
-1. **Root Directory**: `frontend`
-2. **Build Command**: `npm ci && npm run build`
-3. **Output Directory**: `dist`
-4. **SPA Routing**: Preconfigured via [`frontend/vercel.json`](frontend/vercel.json) (Vercel) and [`frontend/public/_redirects`](frontend/public/_redirects) (Netlify / Cloudflare Pages).
-5. **Environment Variables**:
-   - `VITE_API_BASE_URL=https://your-backend-service.onrender.com`
-   - `VITE_MAPBOX_TOKEN=pk....`
-
-> **Cross-Origin Auth Note (Vercel + Render):** Cross-site cookies use `HttpOnly`, `SameSite=None`, `Secure` over HTTPS. Because privacy-strict browsers (such as Safari) block third-party cookies by default, `frontend/src/services/api.js` also transmits the signed JWT via `Authorization: Bearer <token>`. For strict first-party `HttpOnly` cookie isolation without browser token storage, place both services under subdomains of a shared custom domain.
-
----
-
-## Stripe Checkout & Webhook Flow
-
-1. An authenticated user with `isVerified: true` chooses their traveler count (`1..maxGroupSize`), SPOC details, and traveler manifest on `/tour/:slug`.
-2. React submits `POST /api/v1/bookings/checkout-session/:tourId` with an `idempotency-key` header.
-3. The backend validates eligibility, calculates `pricePerPerson * numberOfTravelers` directly from MongoDB, creates a pending `Booking`, and returns the Stripe Hosted Checkout URL.
-4. After payment, Stripe redirects to `${FRONTEND_URL}/my-tours?booking=success&session_id={CHECKOUT_SESSION_ID}` and delivers `checkout.session.completed` to `/webhook-checkout`.
-5. Fulfillment verifies the Stripe signature, transitions the booking atomically (`paymentStatus: { $ne: 'paid' } -> 'paid'`), deduplicates via `StripeEvent`, and sends the React Email confirmation once to the SPOC.
+Note: Automated test suites are not bundled in the repository; verify changes with `npm run build`, `npm run lint:frontend`, `npm run format:check`, and `node --check` across backend modules, plus Stripe CLI (`stripe listen --forward-to localhost:3000/webhook-checkout`) for live webhook testing.

@@ -2,38 +2,27 @@ const mongoose = require('mongoose');
 
 const bookingSchema = new mongoose.Schema(
   {
-    // Reference to the tour that is being booked
     tour: {
       type: mongoose.Schema.ObjectId,
       ref: 'Tour',
       required: [true, 'Booking must belong to a Tour!'],
     },
-
-    // Reference to the user who made the booking
     user: {
       type: mongoose.Schema.ObjectId,
       ref: 'User',
       required: [true, 'Booking must belong to a User!'],
     },
-
-    // Price of the tour at the time of booking (in INR rupees)
-    // Synchronized with totalPrice for full backward compatibility
+    // Authoritative price in INR rupees (synchronized with totalPrice for backward compatibility)
     price: {
       type: Number,
       required: [true, 'Booking must have a price.'],
     },
-
-    // Price per person at the time of booking
     pricePerPerson: {
       type: Number,
     },
-
-    // Authoritative total price for all travelers (numberOfTravelers * pricePerPerson)
     totalPrice: {
       type: Number,
     },
-
-    // Single Point of Contact (SPOC) information snapshot
     spoc: {
       name: {
         type: String,
@@ -49,8 +38,6 @@ const bookingSchema = new mongoose.Schema(
         trim: true,
       },
     },
-
-    // Group travelers roster
     travelers: [
       {
         name: {
@@ -65,60 +52,72 @@ const bookingSchema = new mongoose.Schema(
         },
       },
     ],
-
-    // Number of travelers in this group booking
     numberOfTravelers: {
       type: Number,
       default: 1,
       min: [1, 'Number of travelers must be at least 1'],
     },
-
-    // Currency used for the booking (default: 'inr')
     currency: {
       type: String,
       default: 'inr',
       lowercase: true,
       trim: true,
     },
-
-    // Timestamp when the booking attempt was created
     createdAt: {
       type: Date,
       default: Date.now,
     },
-
-    // Timestamp when payment was confirmed by Stripe / webhook
     paidAt: {
       type: Date,
     },
-
-    // Backward-compatible boolean indicator (synchronized with paymentStatus)
+    refundedAt: {
+      type: Date,
+    },
+    refundReason: {
+      type: String,
+      trim: true,
+    },
+    supersededAt: {
+      type: Date,
+    },
+    // Backward-compatible boolean indicator synchronized with paymentStatus
     paid: {
       type: Boolean,
       default: false,
     },
-
-    // Persistent payment lifecycle state: 'pending' | 'paid' | 'failed' | 'expired' | 'refunded'
     paymentStatus: {
       type: String,
       enum: ['pending', 'paid', 'failed', 'expired', 'refunded'],
       default: 'pending',
     },
-
-    // Stripe Hosted Checkout Session ID (e.g. cs_test_...)
     stripeCheckoutSessionId: {
       type: String,
       trim: true,
     },
-
-    // Stripe PaymentIntent ID (e.g. pi_...)
     stripePaymentIntentId: {
       type: String,
       trim: true,
     },
-
-    // Client/session idempotency key to prevent duplicate booking attempts
+    // Client/request idempotency key (unique per user when present)
     idempotencyKey: {
+      type: String,
+      trim: true,
+    },
+    // Canonical SHA-256 fingerprint of the immutable checkout snapshot
+    requestHash: {
+      type: String,
+      trim: true,
+    },
+    // Deterministic idempotency key passed to Stripe SDK for this checkout attempt
+    stripeIdempotencyKey: {
+      type: String,
+      trim: true,
+    },
+    hasPaymentDiscrepancy: {
+      type: Boolean,
+      default: false,
+    },
+    lastPaymentError: {
       type: String,
       trim: true,
     },
@@ -129,15 +128,21 @@ const bookingSchema = new mongoose.Schema(
   }
 );
 
-// Indexes
-// Sparse unique index on stripeCheckoutSessionId ensures idempotent webhook and payment reconciliation
+// Sparse unique index ensures one checkout session maps to at most one booking
 bookingSchema.index({ stripeCheckoutSessionId: 1 }, { unique: true, sparse: true });
 bookingSchema.index({ user: 1, createdAt: -1 });
 bookingSchema.index({ user: 1, tour: 1, paymentStatus: 1 });
 bookingSchema.index({ tour: 1 });
-bookingSchema.index({ idempotencyKey: 1 }, { sparse: true });
+// User-scoped unique idempotency constraint (applied only when idempotencyKey is a string)
+bookingSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  }
+);
 
-// Keep price, totalPrice, numberOfTravelers, and payment flags synchronized
+// Keep price, totalPrice, numberOfTravelers, and payment flags strictly synchronized
 bookingSchema.pre('save', function () {
   if (this.travelers && this.travelers.length > 0) {
     this.numberOfTravelers = this.travelers.length;
@@ -151,7 +156,6 @@ bookingSchema.pre('save', function () {
     this.pricePerPerson = Math.round(this.totalPrice / this.numberOfTravelers);
   }
 
-  // Strictly synchronize paid boolean with authoritative paymentStatus
   if (this.paymentStatus === 'paid') {
     this.paid = true;
     if (!this.paidAt) {
@@ -159,6 +163,9 @@ bookingSchema.pre('save', function () {
     }
   } else {
     this.paid = false;
+    if (this.paymentStatus === 'refunded' && !this.refundedAt) {
+      this.refundedAt = new Date();
+    }
   }
 });
 

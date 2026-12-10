@@ -1,16 +1,19 @@
-const path = require('path'); // Helps handle file and folder paths correctly on any operating system
-const express = require('express'); // Main framework used to build the backend server and APIs
-const morgan = require('morgan'); // Logs each incoming HTTP request for debugging and monitoring
-const helmet = require('helmet'); // Adds basic security headers to protect the app from common attacks
-const mongoSanitize = require('express-mongo-sanitize'); // Prevents NoSQL injection attacks by removing any $ or . characters from the request body
-const xss = require('./utils/xssSanitize'); // Modern maintained XSS sanitization engine
-const hpp = require('hpp'); // Prevents HTTP parameter pollution attacks by removing any duplicate parameters from the request body
-const cookieParser = require('cookie-parser'); // Parses cookies from the request and makes them available in the req.cookies object
-const compression = require('compression'); // Compresses responses to reduce data size and improve performance
-const cors = require('cors'); // Allows frontend and backend on different domains to communicate
+const path = require('path');
+const express = require('express');
+const morgan = require('morgan');
+const helmet = require('helmet');
+const mongoSanitize = require('express-mongo-sanitize');
+const xss = require('./utils/xssSanitize');
+const hpp = require('hpp');
+const cookieParser = require('cookie-parser');
+const compression = require('compression');
+const cors = require('cors');
 
 const AppError = require('./utils/appError');
 const globalErrorHandler = require('./controllers/errorController');
+const { isOriginAllowed } = require('./utils/originPolicy');
+const { enforceOriginAndCsrf } = require('./middleware/csrfProtection');
+const authController = require('./controllers/authController');
 const {
   resolveTrustProxy,
   createGlobalApiLimiter,
@@ -22,53 +25,51 @@ const reviewRouter = require('./routes/reviewRoutes');
 const bookingRouter = require('./routes/bookingRoutes');
 const bookingController = require('./controllers/bookingController');
 
-// Start express app
-// Creates the main Express application
 const app = express();
 
-// Configure Express trust proxy safely per deployment environment
+// Configure Express trust proxy safely per deployment topology
 app.set('trust proxy', resolveTrustProxy());
-
-// Express 5 defaults to 'simple' query parsing; keep 'extended' (qs) for nested operators like price[lte]
 app.set('query parser', 'extended');
 
-// 1) GLOBAL MIDDLEWARES  (Middlewares that run for every incoming request, before it reaches any route.)
-// Implement CORS with credentials support for separated frontend origins
-const normalizeOrigin = url => url.trim().replace(/\/+$/, '');
-const allowedOrigins = [process.env.FRONTEND_URL, process.env.CORS_ORIGINS]
-  .filter(Boolean)
-  .flatMap(entry => entry.split(','))
-  .map(normalizeOrigin)
-  .filter(Boolean);
-
+// Strict CORS configuration (no permissive wildcard fallback in production)
 const corsOptions = {
   origin: (origin, callback) => {
-    // Allow non-browser / same-origin requests without an Origin header (e.g. Stripe webhooks, curl, health checks)
+    // Allow non-browser / server-to-server requests without an Origin header (e.g. Stripe webhooks, health checks)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.length === 0) return callback(null, true);
-    const normalized = normalizeOrigin(origin);
-    return callback(null, allowedOrigins.includes(normalized));
+    if (isOriginAllowed(origin)) return callback(null, true);
+    return callback(new AppError('Origin not allowed by CORS policy.', 403));
   },
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'Idempotency-Key'],
+  exposedHeaders: [
+    'X-CSRF-Token',
+    'RateLimit-Limit',
+    'RateLimit-Remaining',
+    'RateLimit-Reset',
+    'Retry-After',
+  ],
 };
 app.use(cors(corsOptions));
 app.options('/{*splat}', cors(corsOptions));
 
-// Serving static files
-app.use(express.static(path.join(__dirname, 'public'))); //(Serves static files like images directly via /img/... endpoints.)
+// Serve static files with cross-origin asset loading enabled for decoupled frontend
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Set security HTTP headers
+// Hardened HTTP security headers
 app.use(
   helmet({
-    // Allow cross-origin loading of backend-served static assets (e.g. /img/...) from separate frontend domain
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     contentSecurityPolicy: {
       directives: {
-        defaultSrc: ["'self'", 'data:', 'blob:', 'https:', 'ws:'],
+        defaultSrc: ["'self'", 'data:', 'blob:', 'https:'],
         baseUri: ["'self'"],
         fontSrc: ["'self'", 'https:', 'data:'],
-        scriptSrc: ["'self'", 'https:', 'http:', 'blob:', "'wasm-unsafe-eval'", '*.cloudflare.com'],
+        scriptSrc: ["'self'", 'https:', 'blob:', "'wasm-unsafe-eval'"],
         frameSrc: ["'self'", 'https://js.stripe.com'],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
         objectSrc: ["'none'"],
         styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
         workerSrc: [
@@ -97,34 +98,29 @@ app.use(
   })
 );
 
-// Logs HTTP requests in the console during development
 if (process.env.NODE_ENV === 'development') {
-  app.use(morgan('dev')); //Logs requests only while developing, not in production
+  app.use(morgan('dev'));
 }
 
-// Global API rate limiter (600 requests per 15 minutes per IP; excludes Stripe webhooks & unrelated non-API routes)
+// Global API rate limiter (600 req / 15m per IP; skips Stripe webhooks)
 const limiter = createGlobalApiLimiter();
 app.use('/api', limiter);
 
-// Stripe webhook mounted BEFORE express.json() to preserve raw buffer for signature verification.
+// Stripe webhook mounted BEFORE express.json() to preserve raw payload buffer for signature verification
 const webhookAbuseLimiter = createWebhookAbuseLimiter();
 app.post(
   ['/webhook-checkout', '/api/v1/webhook-checkout'],
   webhookAbuseLimiter,
-  express.raw({ type: 'application/json' }),
+  express.raw({ type: 'application/json', limit: '256kb' }),
   bookingController.webhookCheckout
 );
 
-// Body parser, reading data from body into req.body
+// Body parsers and cookie parsing
 app.use(express.json({ limit: '10kb' }));
-
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
-
 app.use(cookieParser());
 
-// Express 5 defines `req.query` as a getter-only property and leaves `req.body` undefined on bodyless requests.
-// Materialize safe mutable objects once per request so sanitizers (`mongoSanitize`, `hpp`, `xss`), query presets
-// (`aliasTopTours`), and controller destructuring remain compatible without runtime TypeErrors.
+// Materialize mutable Express 5 req.query/req.body once per request for sanitizers
 app.use((req, res, next) => {
   const currentQuery = req.query;
   Object.defineProperty(req, 'query', {
@@ -137,17 +133,11 @@ app.use((req, res, next) => {
   next();
 });
 
-// Data sanitization against NoSQL query injection
-app.use(mongoSanitize()); // Removes harmful MongoDB query operators from input to prevent database attacks
-
-// Data sanitization against XSS
-app.use(xss()); // Cleans user input to stop malicious scripts from being stored or executed
-
-// Prevent parameter pollution
-// Prevents duplicate query parameters to avoid unexpected behavior
+// Sanitization and parameter pollution defense
+app.use(mongoSanitize());
+app.use(xss());
 app.use(
   hpp({
-    // Allows these query parameters to appear multiple times for filtering
     whitelist: [
       'duration',
       'ratingsQuantity',
@@ -158,25 +148,25 @@ app.use(
     ],
   })
 );
-
-// Compresses API responses to reduce size and improve performance
 app.use(compression());
 
-// Test middleware
-// Adds request timestamp for debugging and logging
+// Browser Origin verification and CSRF validation for cookie-authenticated mutations
+app.use(enforceOriginAndCsrf);
+
 app.use((req, res, next) => {
   req.requestTime = new Date().toISOString();
-  // console.log(req.cookies);
   next();
 });
 
-// 3) ROUTES
-app.use('/api/v1/tours', tourRouter); // Handles all tour-related API routes
-app.use('/api/v1/users', userRouter); // Handles user authentication and profile routes
-app.use('/api/v1/reviews', reviewRouter); // Handles review-related API routes
-app.use('/api/v1/bookings', bookingRouter); // Handles booking and payment-related API routes
+// CSRF token bootstrap endpoint for cross-origin cookie sessions
+app.get('/api/v1/csrf-token', authController.getCsrfToken);
 
-// Health check and API root endpoints for standalone backend deployment
+// Application API routes
+app.use('/api/v1/tours', tourRouter);
+app.use('/api/v1/users', userRouter);
+app.use('/api/v1/reviews', reviewRouter);
+app.use('/api/v1/bookings', bookingRouter);
+
 app.get('/', (req, res) => {
   res.status(200).json({
     status: 'success',
@@ -195,12 +185,10 @@ app.get('/api/v1/health', (req, res) => {
   });
 });
 
-// Handles all undefined routes and sends a 404 error
 app.all('/{*splat}', (req, res, next) => {
   next(new AppError(`Can't find ${req.originalUrl} on this server!`, 404));
 });
 
-// Global error handler to process all errors in one place
 app.use(globalErrorHandler);
 
 module.exports = app;

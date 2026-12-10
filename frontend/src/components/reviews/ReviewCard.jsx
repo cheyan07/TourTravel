@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Star, Pencil, Trash2, ShieldAlert, Check, X, AlertCircle } from 'lucide-react';
 import { reviewService } from '../../services/api';
+import { formatRateLimitErrorMessage } from '../../utils/rateLimitHelper';
 import { showToast } from '../ui/Toast';
 import LoadingSpinner from '../ui/LoadingSpinner';
 import { getUserImageUrl, handleImageError } from '../../utils/imageHelper';
@@ -39,7 +40,7 @@ export default function ReviewCard({ review, currentUser, onReviewChanged }) {
   const canManageReview = isOwner || isAdmin;
 
   const handleApiError = (err, fallbackMsg) => {
-    let message = err?.message || fallbackMsg;
+    let message = formatRateLimitErrorMessage(err, fallbackMsg);
     if (err?.status === 403) {
       message = err.message || 'Permission denied (403): You cannot modify this review.';
     } else if (err?.status === 404) {

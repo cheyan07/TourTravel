@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, RotateCcw, AlertCircle, Filter } from 'lucide-react';
 import { tourService } from '../services/api';
+import { formatRateLimitErrorMessage } from '../utils/rateLimitHelper';
 import TourCard from '../components/tours/TourCard';
 import TourCardSkeleton from '../components/tours/TourCardSkeleton';
 
@@ -16,7 +17,9 @@ export default function ToursPage() {
   const [sort, setSort] = useState(searchParams.get('sort') || '-ratingsAverage');
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
   const [maxPrice, setMaxPrice] = useState(searchParams.get('price[lte]') || '');
+  const [sliderMaxPrice, setSliderMaxPrice] = useState(searchParams.get('price[lte]') || '');
   const [showFilters, setShowFilters] = useState(false);
+  const priceDebounceRef = useRef(null);
 
   const fetchTours = useCallback(async () => {
     setLoading(true);
@@ -32,7 +35,7 @@ export default function ToursPage() {
       const data = response.data?.data || response.data || [];
       setAllTours(Array.isArray(data) ? data : []);
     } catch (err) {
-      setError(err.message || 'Failed to load tours.');
+      setError(formatRateLimitErrorMessage(err, 'Failed to load tours.'));
     } finally {
       setLoading(false);
     }
@@ -75,9 +78,19 @@ export default function ToursPage() {
     applyFilters(difficulty, val, maxPrice, searchQuery);
   };
 
+  useEffect(() => {
+    return () => {
+      if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+    };
+  }, []);
+
   const handlePriceChange = val => {
-    setMaxPrice(val);
-    applyFilters(difficulty, sort, val, searchQuery);
+    setSliderMaxPrice(val);
+    if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
+    priceDebounceRef.current = setTimeout(() => {
+      setMaxPrice(val);
+      applyFilters(difficulty, sort, val, searchQuery);
+    }, 300);
   };
 
   const handleSearchSubmit = e => {
@@ -86,10 +99,12 @@ export default function ToursPage() {
   };
 
   const handleResetFilters = () => {
+    if (priceDebounceRef.current) clearTimeout(priceDebounceRef.current);
     setDifficulty('');
     setSort('-ratingsAverage');
     setSearchQuery('');
     setMaxPrice('');
+    setSliderMaxPrice('');
     setSearchParams(new URLSearchParams());
   };
 
@@ -188,14 +203,17 @@ export default function ToursPage() {
               {/* Price Filter */}
               <div>
                 <label className="block text-[10px] uppercase text-[#6B6B67] dark:text-[#8C938D] tracking-widest mb-2 font-bold">
-                  MAX BUDGET {maxPrice ? `(₹${Number(maxPrice).toLocaleString('en-IN')})` : '(ANY)'}
+                  MAX BUDGET{' '}
+                  {sliderMaxPrice
+                    ? `(₹${Number(sliderMaxPrice).toLocaleString('en-IN')})`
+                    : '(ANY)'}
                 </label>
                 <input
                   type="range"
                   min="5000"
                   max="35000"
                   step="1000"
-                  value={maxPrice || 35000}
+                  value={sliderMaxPrice || 35000}
                   onChange={e =>
                     handlePriceChange(e.target.value === '35000' ? '' : e.target.value)
                   }

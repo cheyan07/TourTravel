@@ -1,17 +1,84 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const RateLimitBucket = require('../../models/rateLimitBucketModel');
+const AppError = require('../../utils/appError');
 
 /**
- * Process-local in-memory fallback used ONLY when MongoDB is not connected
- * (e.g. unit tests without DB). In production with MongoDB connected, all security
- * buckets use atomic MongoDB WiredTiger document locks so counters persist and
- * remain concurrency-safe across requests and horizontal instances.
+ * Process-local in-memory fallback used ONLY when explicitly permitted in non-production.
+ * In production, security-sensitive rate limiting fails safely with 503 if MongoDB is unavailable
+ * so policies are never silently bypassed during database outages.
  */
 const memoryBuckets = new Map();
+let lastMemoryPruneAt = 0;
+let verifiedConnection = null;
+let indexVerifyPromise = null;
+let listenerRegistered = false;
 
 function isMongoReady() {
   return mongoose.connection && mongoose.connection.readyState === 1;
+}
+
+function isMemoryFallbackAllowed() {
+  if (process.env.NODE_ENV === 'production') return false;
+  if (process.env.RATE_LIMIT_ALLOW_MEMORY_FALLBACK === 'false') return false;
+  return true;
+}
+
+function assertPersistenceOrFallback() {
+  if (isMongoReady()) return 'mongo';
+  if (isMemoryFallbackAllowed()) return 'memory';
+  throw new AppError(
+    'Security rate-limiting service is temporarily unavailable. Please try again shortly.',
+    503
+  );
+}
+
+function registerDisconnectReset() {
+  if (listenerRegistered) return;
+  listenerRegistered = true;
+  if (mongoose.connection && typeof mongoose.connection.on === 'function') {
+    mongoose.connection.on('disconnected', () => {
+      verifiedConnection = null;
+      indexVerifyPromise = null;
+    });
+  }
+}
+
+async function ensureIndexesReady() {
+  if (!isMongoReady()) return;
+  registerDisconnectReset();
+
+  if (verifiedConnection === mongoose.connection) return;
+
+  if (!indexVerifyPromise) {
+    indexVerifyPromise = RateLimitBucket.init()
+      .then(() => {
+        verifiedConnection = mongoose.connection;
+      })
+      .catch(err => {
+        indexVerifyPromise = null;
+        if (process.env.NODE_ENV === 'production') {
+          throw new AppError(
+            'Security rate-limiting indexes are not ready. Please try again shortly.',
+            503
+          );
+        }
+        throw err;
+      });
+  }
+
+  await indexVerifyPromise;
+}
+
+function pruneExpiredMemoryBuckets(nowMs = Date.now()) {
+  if (memoryBuckets.size === 0) return;
+  if (nowMs - lastMemoryPruneAt < 30 * 1000 && memoryBuckets.size <= 100) return;
+  lastMemoryPruneAt = nowMs;
+  for (const [key, bucket] of memoryBuckets.entries()) {
+    if (!bucket || bucket.expiresAt <= nowMs) {
+      memoryBuckets.delete(key);
+    }
+  }
 }
 
 function pruneEvents(events, windowStart) {
@@ -34,7 +101,6 @@ function evaluateState(activeEvents, { limit, windowMs, cooldownMs = 0, nowMs })
       ? Math.max(1, Math.ceil((oldestTs + windowMs - nowMs) / 1000))
       : Math.max(1, Math.ceil(windowMs / 1000));
 
-  // Cooldown gate takes precedence when an active recent event falls inside cooldownMs
   if (cooldownMs > 0 && latestTs > 0 && nowMs - latestTs < cooldownMs) {
     const retryAfterMs = cooldownMs - (nowMs - latestTs);
     return {
@@ -49,7 +115,6 @@ function evaluateState(activeEvents, { limit, windowMs, cooldownMs = 0, nowMs })
     };
   }
 
-  // Rolling window count gate
   if (count >= limit) {
     const retryAfterMs = Math.max(1, oldestTs + windowMs - nowMs);
     return {
@@ -77,6 +142,8 @@ function evaluateState(activeEvents, { limit, windowMs, cooldownMs = 0, nowMs })
 }
 
 function consumeMemory({ keyHash, scope, limit, windowMs, cooldownMs = 0, nowMs }) {
+  pruneExpiredMemoryBuckets(nowMs);
+
   const existing = memoryBuckets.get(keyHash);
   const windowStart = nowMs - windowMs;
   const active = pruneEvents(existing ? existing.events : [], windowStart);
@@ -115,15 +182,14 @@ function consumeMemory({ keyHash, scope, limit, windowMs, cooldownMs = 0, nowMs 
 
 /**
  * Atomically checks rolling-window + cooldown gates and records one event if permitted.
- * Safe against concurrent requests via MongoDB WiredTiger single-document write lock.
- *
- * @param {Object} params
- * @returns {Promise<Object>}
  */
 async function consume({ keyHash, scope, limit, windowMs, cooldownMs = 0, nowMs = Date.now() }) {
-  if (!isMongoReady()) {
+  const mode = assertPersistenceOrFallback();
+  if (mode === 'memory') {
     return consumeMemory({ keyHash, scope, limit, windowMs, cooldownMs, nowMs });
   }
+
+  await ensureIndexesReady();
 
   const eventId = crypto.randomUUID();
   const windowStart = nowMs - windowMs;
@@ -196,9 +262,14 @@ async function consume({ keyHash, scope, limit, windowMs, cooldownMs = 0, nowMs 
       });
       break;
     } catch (err) {
-      // Concurrent first-time upserts on unique keyHash can race with E11000; retry against committed doc
       if (err && err.code === 11000 && attempt < 3) {
         continue;
+      }
+      if (!isMongoReady() && !isMemoryFallbackAllowed()) {
+        throw new AppError(
+          'Security rate-limiting service is temporarily unavailable. Please try again shortly.',
+          503
+        );
       }
       throw err;
     }
@@ -231,31 +302,35 @@ async function consume({ keyHash, scope, limit, windowMs, cooldownMs = 0, nowMs 
 }
 
 /**
- * Checks current rolling-window status WITHOUT modifying or adding an event.
+ * Checks current rolling-window status without modifying or adding an event.
  */
 async function peek({ keyHash, limit, windowMs, cooldownMs = 0, nowMs = Date.now() }) {
-  if (!isMongoReady()) {
+  const mode = assertPersistenceOrFallback();
+  if (mode === 'memory') {
+    pruneExpiredMemoryBuckets(nowMs);
     const doc = memoryBuckets.get(keyHash);
     const active = pruneEvents(doc ? doc.events : [], nowMs - windowMs);
     return evaluateState(active, { limit, windowMs, cooldownMs, nowMs });
   }
 
+  await ensureIndexesReady();
   const doc = await RateLimitBucket.collection.findOne({ keyHash });
   const active = pruneEvents(doc ? doc.events : [], nowMs - windowMs);
   return evaluateState(active, { limit, windowMs, cooldownMs, nowMs });
 }
 
 /**
- * Atomically releases a specific previously reserved event (identified by UUID)
- * so successful operations or downstream guard rejections do not forfeit caller slots.
+ * Atomically releases a previously reserved event (identified by UUID).
  */
 async function release(keyHash, eventId) {
   if (!keyHash || !eventId) return;
 
   if (!isMongoReady()) {
-    const doc = memoryBuckets.get(keyHash);
-    if (doc) {
-      doc.events = doc.events.filter(ev => ev.id !== eventId);
+    if (isMemoryFallbackAllowed()) {
+      const doc = memoryBuckets.get(keyHash);
+      if (doc) {
+        doc.events = doc.events.filter(ev => ev.id !== eventId);
+      }
     }
     return;
   }
@@ -263,9 +338,6 @@ async function release(keyHash, eventId) {
   await RateLimitBucket.collection.updateOne({ keyHash }, { $pull: { events: { id: eventId } } });
 }
 
-/**
- * Deletes a rate-limit bucket (used primarily for test isolation/cleanup).
- */
 async function reset(keyHash) {
   memoryBuckets.delete(keyHash);
   if (isMongoReady()) {
@@ -273,9 +345,6 @@ async function reset(keyHash) {
   }
 }
 
-/**
- * Computes progressive backoff delay (in milliseconds) after repeated failed attempts.
- */
 function computeProgressiveDelayMs(failCount, { threshold = 3, baseMs = 200, maxMs = 1500 } = {}) {
   if (failCount < threshold) return 0;
   const exponent = failCount - threshold;
@@ -287,6 +356,8 @@ function clearMemoryBuckets() {
 }
 
 module.exports = {
+  isMemoryFallbackAllowed,
+  ensureIndexesReady,
   consume,
   peek,
   release,

@@ -46,3 +46,15 @@ export function formatAuthErrorMessage(err, fallbackMessage) {
 
   return `${baseMessage} Try again in ${formatRetryDuration(retryAfter)}.`;
 }
+
+export const formatRateLimitErrorMessage = formatAuthErrorMessage;
+
+export function isDuplicateUserError(err) {
+  const rawMsg = err?.message || '';
+  return (
+    /duplicate/i.test(rawMsg) ||
+    /11000/i.test(rawMsg) ||
+    /already exists/i.test(rawMsg) ||
+    /user exists/i.test(rawMsg)
+  );
+}

@@ -1,21 +1,14 @@
 const AppError = require('./../utils/appError');
 
 const handleCastErrorDB = err => {
-  const message = `Invalid ${err.path}: ${err.value}.`;
+  const message = `Invalid ${err.path || 'identifier'} provided.`;
   return new AppError(message, 400);
 };
 
 const handleDuplicateFieldsDB = err => {
-  let value = '';
   let field = '';
   if (err.keyValue) {
     field = Object.keys(err.keyValue)[0] || '';
-    value = Object.values(err.keyValue).join(', ');
-  } else {
-    const rawMsg =
-      err.errmsg || err.message || (err.errorResponse && err.errorResponse.errmsg) || '';
-    const match = rawMsg.match(/(["'])(\\?.)*?\1/);
-    value = match ? match[0] : 'entered value';
   }
 
   const rawMsg = err.errmsg || err.message || (err.errorResponse && err.errorResponse.errmsg) || '';
@@ -37,8 +30,11 @@ const handleDuplicateFieldsDB = err => {
     return new AppError('You have already submitted a review for this tour.', 400);
   }
 
-  const message = `Duplicate field value: ${value}. Please use another value!`;
-  return new AppError(message, 400);
+  if ((err.keyValue && 'idempotencyKey' in err.keyValue) || /idempotencyKey/i.test(rawMsg)) {
+    return new AppError('Duplicate checkout attempt detected. Please retry your request.', 409);
+  }
+
+  return new AppError('A duplicate record already exists. Please use a different value.', 400);
 };
 
 const handleValidationErrorDB = err => {
@@ -84,7 +80,7 @@ const sendErrorProd = (err, req, res) => {
     });
   }
 
-  console.error('ERROR 💥', err);
+  console.error('ERROR 💥', err.name, err.message);
   return res.status(500).json({
     status: 'error',
     message: 'Something went very wrong!',
@@ -100,6 +96,7 @@ module.exports = (err, req, res, next) => {
   error.name = err.name;
   error.code = err.code;
   error.retryAfter = err.retryAfter;
+  error.isOperational = err.isOperational;
 
   if (error.name === 'CastError') error = handleCastErrorDB(error);
   if (error.code === 11000) error = handleDuplicateFieldsDB(error);

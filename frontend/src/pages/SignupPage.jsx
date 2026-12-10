@@ -13,12 +13,14 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { useCountdown } from '../hooks/useCountdown';
 import { showToast } from '../components/ui/Toast';
 import LoadingSpinner from '../components/ui/LoadingSpinner';
 import {
   extractRetryAfterSeconds,
   formatRetryDuration,
   formatAuthErrorMessage,
+  isDuplicateUserError,
 } from '../utils/rateLimitHelper';
 
 export default function SignupPage() {
@@ -33,24 +35,14 @@ export default function SignupPage() {
   const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   // Cooldown starts at 0 and only syncs to actual backend responses (never fabricated across page reloads)
-  const [cooldown, setCooldown] = useState(0);
-  const [rateLimitWait, setRateLimitWait] = useState(0);
+  const [cooldown, setCooldown] = useCountdown(0);
+  const [rateLimitWait, setRateLimitWait] = useCountdown(0);
 
   const otpInputsRef = useRef([]);
   const { requestOtp, completeSignup, resendOtp, user } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const redirect = searchParams.get('redirect') || '/me';
-
-  // Server-synced countdown timers for OTP resend cooldown and 429 retry windows
-  useEffect(() => {
-    if (cooldown <= 0 && rateLimitWait <= 0) return undefined;
-    const timer = setInterval(() => {
-      setCooldown(prev => (prev > 0 ? prev - 1 : 0));
-      setRateLimitWait(prev => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [cooldown, rateLimitWait]);
 
   // Handle redirect if already logged in or query params for email pre-fill
   useEffect(() => {
@@ -105,12 +97,7 @@ export default function SignupPage() {
       if (err?.status === 429 && serverRetry > 0) {
         setRateLimitWait(serverRetry);
       }
-      if (
-        /duplicate/i.test(rawMsg) ||
-        /11000/i.test(rawMsg) ||
-        /already exists/i.test(rawMsg) ||
-        /user exists/i.test(rawMsg)
-      ) {
+      if (isDuplicateUserError(err)) {
         setError('User already exists.');
       } else {
         setError(formatAuthErrorMessage(err, rawMsg));
@@ -227,12 +214,7 @@ export default function SignupPage() {
       if (err?.status === 429 && serverRetry > 0) {
         setRateLimitWait(serverRetry);
       }
-      if (
-        /duplicate/i.test(rawMsg) ||
-        /11000/i.test(rawMsg) ||
-        /already exists/i.test(rawMsg) ||
-        /user exists/i.test(rawMsg)
-      ) {
+      if (isDuplicateUserError(err)) {
         setError('User already exists.');
       } else {
         setError(formatAuthErrorMessage(err, rawMsg));
