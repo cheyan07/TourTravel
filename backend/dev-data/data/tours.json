@@ -1,0 +1,622 @@
+[
+  {
+    "startLocation": {
+      "description": "Leh, Ladakh, India",
+      "type": "Point",
+      "coordinates": [77.5771, 34.1526],
+      "address": "Leh Main Market, Leh, Ladakh, India"
+    },
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 124,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ladakh%20Explorer+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ladakh%20Explorer+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ladakh%20Explorer+Gallery+3"
+    ],
+    "startDates": [
+      "2027-06-15T09:00:00.000Z",
+      "2027-07-15T09:00:00.000Z",
+      "2027-08-12T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000101",
+    "name": "The Ladakh Explorer",
+    "duration": 6,
+    "maxGroupSize": 12,
+    "difficulty": "difficult",
+    "guides": [],
+    "price": 28999,
+    "summary": "Explore the breathtaking Himalayas, ancient monasteries and turquoise lakes of Ladakh.",
+    "description": "Experience the beauty of the Himalayas on an unforgettable journey through Ladakh. Explore ancient Buddhist monasteries, cross high mountain passes, discover the dramatic landscapes of Nubra Valley and spend time beside the spectacular Pangong Lake. This adventure is ideal for mountain lovers, road-trip enthusiasts and photographers. Acclimatization time is included in the itinerary.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Ladakh%20Explorer+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001101",
+        "description": "Thiksey Monastery",
+        "type": "Point",
+        "coordinates": [77.667, 34.055],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001102",
+        "description": "Khardung La Pass",
+        "type": "Point",
+        "coordinates": [77.604, 34.278],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001103",
+        "description": "Diskit, Nubra Valley",
+        "type": "Point",
+        "coordinates": [77.565, 34.55],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001104",
+        "description": "Pangong Tso Lake",
+        "type": "Point",
+        "coordinates": [78.667, 33.753],
+        "day": 5
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Jaipur, Rajasthan, India",
+      "type": "Point",
+      "coordinates": [75.8267, 26.9239],
+      "address": "Hawa Mahal Road, Jaipur, Rajasthan, India"
+    },
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 96,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Royal%20Rajasthan%20Trail+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Royal%20Rajasthan%20Trail+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Royal%20Rajasthan%20Trail+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-20T09:00:00.000Z",
+      "2026-12-15T09:00:00.000Z",
+      "2027-01-10T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000102",
+    "name": "The Royal Rajasthan Trail",
+    "duration": 7,
+    "maxGroupSize": 15,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 24999,
+    "summary": "Discover royal palaces, magnificent forts and the colourful desert culture of Rajasthan.",
+    "description": "Travel through the royal heritage of Rajasthan, beginning in the Pink City of Jaipur. Explore the Amber Fort and City Palace before continuing to Jodhpur, the Blue City, and its imposing Mehrangarh Fort. Finish in Jaisalmer with its golden sandstone fort, narrow lanes and a sunset experience among the Sam Sand Dunes. Enjoy regional food, local markets and traditional cultural performances.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Royal%20Rajasthan%20Trail+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001201",
+        "description": "Amber Fort, Jaipur",
+        "type": "Point",
+        "coordinates": [75.8513, 26.9855],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001202",
+        "description": "City Palace, Jaipur",
+        "type": "Point",
+        "coordinates": [75.8236, 26.9258],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001203",
+        "description": "Mehrangarh Fort, Jodhpur",
+        "type": "Point",
+        "coordinates": [73.018, 26.297],
+        "day": 4
+      },
+      {
+        "_id": "671000000000000000001204",
+        "description": "Jaisalmer Fort",
+        "type": "Point",
+        "coordinates": [70.9129, 26.9124],
+        "day": 6
+      },
+      {
+        "_id": "671000000000000000001205",
+        "description": "Sam Sand Dunes",
+        "type": "Point",
+        "coordinates": [70.6805, 26.8315],
+        "day": 7
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Kochi, Kerala, India",
+      "type": "Point",
+      "coordinates": [76.2673, 9.9312],
+      "address": "Fort Kochi, Ernakulam, Kerala, India"
+    },
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 158,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=Kerala%20Nature%20Escape+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=Kerala%20Nature%20Escape+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=Kerala%20Nature%20Escape+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-18T09:00:00.000Z",
+      "2026-12-10T09:00:00.000Z",
+      "2027-01-12T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000103",
+    "name": "Kerala Nature Escape",
+    "duration": 7,
+    "maxGroupSize": 14,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 22999,
+    "summary": "Experience Kerala through peaceful backwaters, misty tea gardens and lush green landscapes.",
+    "description": "Discover why Kerala is known for its tropical landscapes and relaxed pace of life. Begin in historic Fort Kochi, continue to the tea-covered hills of Munnar and explore the spice-growing region around Thekkady. End with a traditional houseboat experience through the backwaters of Alleppey. Enjoy regional cuisine, local culture and scenic drives through the Western Ghats.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=Kerala%20Nature%20Escape+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001301",
+        "description": "Fort Kochi",
+        "type": "Point",
+        "coordinates": [76.2425, 9.9656],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001302",
+        "description": "Munnar Tea Gardens",
+        "type": "Point",
+        "coordinates": [77.0595, 10.0889],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001303",
+        "description": "Thekkady",
+        "type": "Point",
+        "coordinates": [77.1605, 9.6031],
+        "day": 5
+      },
+      {
+        "_id": "671000000000000000001304",
+        "description": "Alleppey Backwaters",
+        "type": "Point",
+        "coordinates": [76.3388, 9.4981],
+        "day": 7
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Panaji, Goa, India",
+      "type": "Point",
+      "coordinates": [73.8278, 15.4909],
+      "address": "Panaji, North Goa, Goa, India"
+    },
+    "ratingsAverage": 4.7,
+    "ratingsQuantity": 210,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Goa%20Coastal%20Escape+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Goa%20Coastal%20Escape+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Goa%20Coastal%20Escape+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-25T09:00:00.000Z",
+      "2026-12-20T09:00:00.000Z",
+      "2027-01-15T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000104",
+    "name": "The Goa Coastal Escape",
+    "duration": 5,
+    "maxGroupSize": 18,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 12999,
+    "summary": "Explore beautiful beaches, Portuguese heritage and the vibrant coastal culture of Goa.",
+    "description": "Enjoy a relaxed coastal holiday through Goa. Explore the heritage streets and churches of Old Goa, discover Fort Aguada and spend time at the lively beaches of North Goa. Continue south for quieter beaches and scenic coastal views around Palolem. The itinerary combines history, beach time, local markets and Goan food.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Goa%20Coastal%20Escape+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001401",
+        "description": "Basilica of Bom Jesus, Old Goa",
+        "type": "Point",
+        "coordinates": [73.9115, 15.5009],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001402",
+        "description": "Fort Aguada",
+        "type": "Point",
+        "coordinates": [73.7739, 15.492],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001403",
+        "description": "Baga Beach",
+        "type": "Point",
+        "coordinates": [73.7517, 15.5553],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001404",
+        "description": "Palolem Beach",
+        "type": "Point",
+        "coordinates": [74.016, 15.01],
+        "day": 5
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Manali, Himachal Pradesh, India",
+      "type": "Point",
+      "coordinates": [77.1887, 32.2432],
+      "address": "Mall Road, Manali, Himachal Pradesh, India"
+    },
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 143,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Himalayan%20Mountain%20Escape+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Himalayan%20Mountain%20Escape+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Himalayan%20Mountain%20Escape+Gallery+3"
+    ],
+    "startDates": [
+      "2026-12-05T09:00:00.000Z",
+      "2027-01-10T09:00:00.000Z",
+      "2027-03-15T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000105",
+    "name": "The Himalayan Mountain Escape",
+    "duration": 6,
+    "maxGroupSize": 12,
+    "difficulty": "medium",
+    "guides": [],
+    "price": 19999,
+    "summary": "Discover mountain villages, alpine valleys and spectacular Himalayan scenery.",
+    "description": "Experience the mountain landscapes around Manali. Visit the historic Hadimba Devi Temple, explore the hot springs at Vashisht and enjoy the mountain scenery of Solang Valley. Discover the village and heritage of Naggar and spend time in the cafes and markets of Old Manali. Outdoor activities depend on weather and seasonal conditions.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Himalayan%20Mountain%20Escape+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001501",
+        "description": "Hadimba Devi Temple",
+        "type": "Point",
+        "coordinates": [77.1751, 32.249],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001502",
+        "description": "Vashisht Hot Springs",
+        "type": "Point",
+        "coordinates": [77.1774, 32.258],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001503",
+        "description": "Solang Valley",
+        "type": "Point",
+        "coordinates": [77.1588, 32.316],
+        "day": 4
+      },
+      {
+        "_id": "671000000000000000001504",
+        "description": "Naggar Castle",
+        "type": "Point",
+        "coordinates": [77.1734, 32.115],
+        "day": 5
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Varanasi, Uttar Pradesh, India",
+      "type": "Point",
+      "coordinates": [82.9973, 25.3067],
+      "address": "Dashashwamedh Ghat Road, Varanasi, Uttar Pradesh, India"
+    },
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 87,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Varanasi%20Heritage%20Journey+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Varanasi%20Heritage%20Journey+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Varanasi%20Heritage%20Journey+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-10T09:00:00.000Z",
+      "2026-12-05T09:00:00.000Z",
+      "2027-01-18T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000106",
+    "name": "The Varanasi Heritage Journey",
+    "duration": 3,
+    "maxGroupSize": 12,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 8999,
+    "summary": "Discover the spiritual heritage, ancient temples and timeless traditions of Varanasi.",
+    "description": "Explore the historic riverfront and cultural heritage of Varanasi. Witness the evening Ganga Aarti at Dashashwamedh Ghat, enjoy an early morning boat ride on the Ganges and walk through the old city lanes. Visit Sarnath, an important Buddhist heritage site, and learn about the area's religious and cultural history with a local guide.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Varanasi%20Heritage%20Journey+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001601",
+        "description": "Dashashwamedh Ghat",
+        "type": "Point",
+        "coordinates": [82.9973, 25.3067],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001602",
+        "description": "Assi Ghat",
+        "type": "Point",
+        "coordinates": [82.9995, 25.288],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001603",
+        "description": "Sarnath",
+        "type": "Point",
+        "coordinates": [83.0224, 25.3814],
+        "day": 3
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Pune, Maharashtra, India",
+      "type": "Point",
+      "coordinates": [73.8567, 18.5204],
+      "address": "Shivajinagar, Pune, Maharashtra, India"
+    },
+    "ratingsAverage": 4.7,
+    "ratingsQuantity": 115,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Sahyadri%20Adventure%20Trail+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Sahyadri%20Adventure%20Trail+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Sahyadri%20Adventure%20Trail+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-08T07:00:00.000Z",
+      "2026-12-06T07:00:00.000Z",
+      "2027-01-17T07:00:00.000Z"
+    ],
+    "_id": "671000000000000000000107",
+    "name": "The Sahyadri Adventure Trail",
+    "duration": 4,
+    "maxGroupSize": 16,
+    "difficulty": "medium",
+    "guides": [],
+    "price": 7999,
+    "summary": "Explore Maharashtra hill forts, scenic mountain roads and beautiful lakes.",
+    "description": "Discover the landscapes and history of the Sahyadri range on this short adventure from Pune. Trek to Sinhagad Fort, explore the hill station of Lonavala and visit the historic Lohagad Fort. Finish beside the scenic Pawna Lake, with time for photography and relaxation. Trekking sections are suitable for travellers with moderate fitness.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Sahyadri%20Adventure%20Trail+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001701",
+        "description": "Sinhagad Fort",
+        "type": "Point",
+        "coordinates": [73.7559, 18.3663],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001702",
+        "description": "Lonavala",
+        "type": "Point",
+        "coordinates": [73.4062, 18.7546],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001703",
+        "description": "Lohagad Fort",
+        "type": "Point",
+        "coordinates": [73.4746, 18.7105],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001704",
+        "description": "Pawna Lake",
+        "type": "Point",
+        "coordinates": [73.486, 18.673],
+        "day": 4
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Hampi, Karnataka, India",
+      "type": "Point",
+      "coordinates": [76.46, 15.335],
+      "address": "Virupaksha Temple Road, Hampi, Karnataka, India"
+    },
+    "ratingsAverage": 4.8,
+    "ratingsQuantity": 103,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ancient%20Hampi%20Expedition+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ancient%20Hampi%20Expedition+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Ancient%20Hampi%20Expedition+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-12T09:00:00.000Z",
+      "2026-12-08T09:00:00.000Z",
+      "2027-01-12T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000108",
+    "name": "The Ancient Hampi Expedition",
+    "duration": 4,
+    "maxGroupSize": 14,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 11999,
+    "summary": "Explore the magnificent ruins and architectural wonders of the Vijayanagara Empire.",
+    "description": "Travel through the historic landscape of Hampi, the former capital of the Vijayanagara Empire. Explore Virupaksha Temple, the boulder-strewn surroundings of Hemakuta Hill and the celebrated Vittala Temple complex with its stone chariot. Discover the royal enclosure and Lotus Mahal while learning about the region's architecture, history and heritage.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Ancient%20Hampi%20Expedition+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001801",
+        "description": "Virupaksha Temple",
+        "type": "Point",
+        "coordinates": [76.4605, 15.335],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000001802",
+        "description": "Hemakuta Hill",
+        "type": "Point",
+        "coordinates": [76.4598, 15.3317],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001803",
+        "description": "Vittala Temple",
+        "type": "Point",
+        "coordinates": [76.4747, 15.335],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001804",
+        "description": "Lotus Mahal",
+        "type": "Point",
+        "coordinates": [76.4749, 15.3459],
+        "day": 4
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Shillong, Meghalaya, India",
+      "type": "Point",
+      "coordinates": [91.8933, 25.5788],
+      "address": "Police Bazar, Shillong, Meghalaya, India"
+    },
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 76,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Meghalaya%20Cloud%20Expedition+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Meghalaya%20Cloud%20Expedition+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Meghalaya%20Cloud%20Expedition+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-15T09:00:00.000Z",
+      "2027-02-05T09:00:00.000Z",
+      "2027-03-10T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000109",
+    "name": "The Meghalaya Cloud Expedition",
+    "duration": 6,
+    "maxGroupSize": 12,
+    "difficulty": "medium",
+    "guides": [],
+    "price": 24999,
+    "summary": "Discover waterfalls, living-root-bridge country, green valleys and the landscapes of Northeast India.",
+    "description": "Explore the hills and natural attractions of Meghalaya. Begin in Shillong, visit the scenic Umiam Lake and continue to Cherrapunji for dramatic cliffs and waterfalls. Discover the region's living root bridge heritage and travel to the clear waters around Dawki and the Umngot River, subject to seasonal conditions. Experience Khasi culture and the distinctive landscapes of the Khasi Hills.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Meghalaya%20Cloud%20Expedition+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000001901",
+        "description": "Umiam Lake",
+        "type": "Point",
+        "coordinates": [91.879, 25.665],
+        "day": 2
+      },
+      {
+        "_id": "671000000000000000001902",
+        "description": "Shillong",
+        "type": "Point",
+        "coordinates": [91.8933, 25.5788],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000001903",
+        "description": "Nohkalikai Falls",
+        "type": "Point",
+        "coordinates": [91.6733, 25.2739],
+        "day": 4
+      },
+      {
+        "_id": "671000000000000000001904",
+        "description": "Dawki and Umngot River",
+        "type": "Point",
+        "coordinates": [92.018, 25.187],
+        "day": 5
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  },
+  {
+    "startLocation": {
+      "description": "Port Blair, Andaman and Nicobar Islands, India",
+      "type": "Point",
+      "coordinates": [92.7265, 11.6234],
+      "address": "Aberdeen Bazaar, Port Blair, Andaman and Nicobar Islands, India"
+    },
+    "ratingsAverage": 4.9,
+    "ratingsQuantity": 132,
+    "images": [
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Andaman%20Island%20Escape+Gallery+1",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Andaman%20Island%20Escape+Gallery+2",
+      "https://placehold.co/900x600/202421/63F76B?text=The%20Andaman%20Island%20Escape+Gallery+3"
+    ],
+    "startDates": [
+      "2026-11-20T09:00:00.000Z",
+      "2026-12-18T09:00:00.000Z",
+      "2027-01-20T09:00:00.000Z"
+    ],
+    "_id": "671000000000000000000110",
+    "name": "The Andaman Island Escape",
+    "duration": 6,
+    "maxGroupSize": 12,
+    "difficulty": "easy",
+    "guides": [],
+    "price": 31999,
+    "summary": "Experience tropical islands, clear waters, beautiful beaches and marine adventures.",
+    "description": "Discover the tropical landscapes of the Andaman Islands. Learn about the islands' history at Cellular Jail, travel by ferry to Swaraj Dweep and relax at Radhanagar Beach. Enjoy optional snorkelling or other permitted water activities, then visit Shaheed Dweep for its beaches and coastal scenery. Ferry schedules and water activities are subject to weather and local operating conditions.",
+    "imageCover": "https://placehold.co/1200x800/171A18/63F76B?text=The%20Andaman%20Island%20Escape+Cover",
+    "locations": [
+      {
+        "_id": "671000000000000000002001",
+        "description": "Cellular Jail",
+        "type": "Point",
+        "coordinates": [92.746, 11.673],
+        "day": 1
+      },
+      {
+        "_id": "671000000000000000002002",
+        "description": "Radhanagar Beach, Swaraj Dweep",
+        "type": "Point",
+        "coordinates": [92.9512, 11.9832],
+        "day": 3
+      },
+      {
+        "_id": "671000000000000000002003",
+        "description": "Elephant Beach, Swaraj Dweep",
+        "type": "Point",
+        "coordinates": [92.97, 12.045],
+        "day": 4
+      },
+      {
+        "_id": "671000000000000000002004",
+        "description": "Bharatpur Beach, Shaheed Dweep",
+        "type": "Point",
+        "coordinates": [93.04, 11.83],
+        "day": 5
+      }
+    ],
+    "imageCoverPublicId": null,
+    "imagePublicIds": [null, null, null]
+  }
+]

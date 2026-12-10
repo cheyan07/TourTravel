@@ -1,0 +1,352 @@
+[
+  {
+    "_id": "673000000000000000000001",
+    "review": "The drive through the mountain passes was absolutely unforgettable. Pangong Lake looked unreal, and our guide gave us enough time at every stop.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000101"
+  },
+  {
+    "_id": "673000000000000000000002",
+    "review": "Beautiful itinerary and well-organised stays. The altitude takes some getting used to, so the first day felt a little tiring, but overall it was excellent.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000101"
+  },
+  {
+    "_id": "673000000000000000000003",
+    "review": "Nubra Valley and the monasteries were the highlights for me. The group size was comfortable and the trip felt adventurous without being rushed.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000101"
+  },
+  {
+    "_id": "673000000000000000000004",
+    "review": "Amazing views and a memorable road trip. The food options were limited at a couple of stops, but the experience was worth it.",
+    "rating": 4,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000101"
+  },
+  {
+    "_id": "673000000000000000000005",
+    "review": "A fantastic trip for anyone who loves mountains and photography. Pangong at sunrise was the best part of the entire journey.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000101"
+  },
+  {
+    "_id": "673000000000000000000006",
+    "review": "Jaipur was full of colour, history and incredible architecture. The guide made the stories behind the forts and palaces genuinely interesting.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000102"
+  },
+  {
+    "_id": "673000000000000000000007",
+    "review": "Loved the Amber Fort, City Palace and the local markets. The schedule was easy to follow and there was enough free time for shopping.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000102"
+  },
+  {
+    "_id": "673000000000000000000008",
+    "review": "A lovely introduction to Rajasthan. The cultural activities and traditional food made the trip feel special.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000102"
+  },
+  {
+    "_id": "673000000000000000000009",
+    "review": "Good hotels and a knowledgeable guide. A few sightseeing stops felt a bit short, but I enjoyed the overall experience.",
+    "rating": 4,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000102"
+  },
+  {
+    "_id": "673000000000000000000010",
+    "review": "Perfect for a short heritage holiday. Nahargarh Fort at sunset was a highlight, and the whole trip was great value.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000102"
+  },
+  {
+    "_id": "673000000000000000000011",
+    "review": "Munnar's tea gardens were stunning, and the houseboat stay in Alleppey was peaceful. Everything was arranged smoothly.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000103"
+  },
+  {
+    "_id": "673000000000000000000012",
+    "review": "A very relaxing holiday with a nice mix of hills, wildlife and backwaters. The local food was another highlight.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000103"
+  },
+  {
+    "_id": "673000000000000000000013",
+    "review": "The scenery throughout Kerala was beautiful. Our driver was patient and helped us make the most of each stop.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000103"
+  },
+  {
+    "_id": "673000000000000000000014",
+    "review": "Really enjoyed the trip, especially Munnar. The road journey between destinations was longer than I expected, but the views made up for it.",
+    "rating": 4,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000103"
+  },
+  {
+    "_id": "673000000000000000000015",
+    "review": "A wonderful way to experience Kerala for the first time. The houseboat experience was comfortable and memorable.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000103"
+  },
+  {
+    "_id": "673000000000000000000016",
+    "review": "Great mix of beaches, history and relaxed time. Palolem was my favourite stop, and the guide shared useful local recommendations.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000104"
+  },
+  {
+    "_id": "673000000000000000000017",
+    "review": "The Old Goa churches and Fort Aguada were fascinating. The itinerary covered both North and South Goa nicely.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000104"
+  },
+  {
+    "_id": "673000000000000000000018",
+    "review": "Had a fun trip with a friendly group. The beach time was good, although I would have liked a little more time at each beach.",
+    "rating": 4,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000104"
+  },
+  {
+    "_id": "673000000000000000000019",
+    "review": "A convenient way to see several sides of Goa without planning every transfer yourself. Hotels and transport were comfortable.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000104"
+  },
+  {
+    "_id": "673000000000000000000020",
+    "review": "Enjoyable holiday overall. Some places were crowded, but that is expected in Goa during the busy season.",
+    "rating": 4,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000104"
+  },
+  {
+    "_id": "673000000000000000000021",
+    "review": "Solang Valley and the views around Manali were incredible. The trip was well paced and our guide was helpful throughout.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000105"
+  },
+  {
+    "_id": "673000000000000000000022",
+    "review": "Loved the mountain scenery, local villages and the visit to Naggar Castle. A great escape from the city.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000105"
+  },
+  {
+    "_id": "673000000000000000000023",
+    "review": "The itinerary included a good balance of sightseeing and relaxation. Transport was comfortable and the group was friendly.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000105"
+  },
+  {
+    "_id": "673000000000000000000024",
+    "review": "Beautiful destinations and a nice guide. Weather affected one outdoor activity, so keep some flexibility in your plans.",
+    "rating": 4,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000105"
+  },
+  {
+    "_id": "673000000000000000000025",
+    "review": "Had a memorable time in Himachal. The natural scenery was amazing, and I especially enjoyed the local food.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000105"
+  },
+  {
+    "_id": "673000000000000000000026",
+    "review": "The sunrise boat ride on the Ganges was a once-in-a-lifetime experience. The guide explained the ghats and local traditions with respect.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000106"
+  },
+  {
+    "_id": "673000000000000000000027",
+    "review": "Varanasi felt vibrant and deeply moving. The evening Ganga Aarti was organised well and was the highlight of my visit.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000106"
+  },
+  {
+    "_id": "673000000000000000000028",
+    "review": "A thoughtful itinerary covering the ghats, temples and Sarnath. I appreciated having a guide who understood the history of the city.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000106"
+  },
+  {
+    "_id": "673000000000000000000029",
+    "review": "Very memorable cultural experience. The lanes can be crowded and busy, but the guide helped us navigate them comfortably.",
+    "rating": 4,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000106"
+  },
+  {
+    "_id": "673000000000000000000030",
+    "review": "The boat ride and Sarnath visit made this short trip worthwhile. I would recommend it to anyone interested in history and culture.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000106"
+  },
+  {
+    "_id": "673000000000000000000031",
+    "review": "A brilliant weekend-style adventure. Sinhagad Fort and Pawna Lake were beautiful, and the guide kept the group motivated.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000107"
+  },
+  {
+    "_id": "673000000000000000000032",
+    "review": "Loved exploring the Sahyadris. The trek was challenging in parts but manageable, and the views were worth the effort.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000107"
+  },
+  {
+    "_id": "673000000000000000000033",
+    "review": "Good itinerary for anyone based in Maharashtra who wants a quick nature getaway. Transport and coordination were smooth.",
+    "rating": 4,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000107"
+  },
+  {
+    "_id": "673000000000000000000034",
+    "review": "The forts were full of history and the scenery around Lonavala was lovely. I would have preferred more time at Pawna Lake.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000107"
+  },
+  {
+    "_id": "673000000000000000000035",
+    "review": "A fun and active trip with a friendly group. Carry comfortable shoes and be prepared for some walking.",
+    "rating": 4,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000107"
+  },
+  {
+    "_id": "673000000000000000000036",
+    "review": "Hampi is spectacular, and having a guide explain the Vijayanagara history made the ruins much more meaningful.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000108"
+  },
+  {
+    "_id": "673000000000000000000037",
+    "review": "The stone chariot and Virupaksha Temple were unforgettable. The itinerary covered the major sites without feeling too hectic.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000108"
+  },
+  {
+    "_id": "673000000000000000000038",
+    "review": "A fantastic heritage trip with beautiful landscapes and plenty of photography spots. Accommodation was comfortable.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000108"
+  },
+  {
+    "_id": "673000000000000000000039",
+    "review": "Really enjoyed the history and architecture. It was quite hot during the afternoon visits, so an earlier start would help.",
+    "rating": 4,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000108"
+  },
+  {
+    "_id": "673000000000000000000040",
+    "review": "One of my favourite trips in Karnataka. The guide was knowledgeable and the local food recommendations were excellent.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000108"
+  },
+  {
+    "_id": "673000000000000000000041",
+    "review": "The waterfalls and green landscapes were incredible. Umiam Lake and Cherrapunji were the highlights of a very scenic trip.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000109"
+  },
+  {
+    "_id": "673000000000000000000042",
+    "review": "A wonderful introduction to Meghalaya. The guide was friendly and helped us understand Khasi culture and local traditions.",
+    "rating": 5,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000109"
+  },
+  {
+    "_id": "673000000000000000000043",
+    "review": "The views were amazing, and the itinerary included a good mix of nature and town visits. I would happily book again.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000109"
+  },
+  {
+    "_id": "673000000000000000000044",
+    "review": "Beautiful trip and excellent photography opportunities. Some drives were long, but the scenery along the way was worth it.",
+    "rating": 4,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000109"
+  },
+  {
+    "_id": "673000000000000000000045",
+    "review": "Loved the peaceful atmosphere and the waterfalls. Pack layers because the weather can change during the day.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000109"
+  },
+  {
+    "_id": "673000000000000000000046",
+    "review": "Radhanagar Beach was even more beautiful than the photos. The ferry transfers and sightseeing were coordinated very well.",
+    "rating": 5,
+    "user": "6ae624f3dd9c62c56c801bcf",
+    "tour": "671000000000000000000110"
+  },
+  {
+    "_id": "673000000000000000000047",
+    "review": "A relaxing island holiday with clear water and lovely beaches. The Cellular Jail visit was also a meaningful experience.",
+    "rating": 5,
+    "user": "6ae6251add9c62c56c801bd1",
+    "tour": "671000000000000000000110"
+  },
+  {
+    "_id": "673000000000000000000048",
+    "review": "Snorkelling and beach time were the best parts. The group was small, and the guide made the trip easy and enjoyable.",
+    "rating": 5,
+    "user": "6ae62561dd9c62c56c801df9",
+    "tour": "671000000000000000000110"
+  },
+  {
+    "_id": "673000000000000000000049",
+    "review": "Great destinations and comfortable arrangements. Ferry schedules can affect the day, so some flexibility is useful.",
+    "rating": 4,
+    "user": "6ae5cb766b156d8d82191694",
+    "tour": "671000000000000000000110"
+  },
+  {
+    "_id": "673000000000000000000050",
+    "review": "An amazing tropical getaway. The beaches were clean, the water was beautiful and the itinerary gave us time to unwind.",
+    "rating": 5,
+    "user": "6ae62470dd9c62c56c801aad",
+    "tour": "671000000000000000000110"
+  }
+]
