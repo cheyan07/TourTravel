@@ -167,6 +167,7 @@ const ENDPOINT_RATE_LIMITS = Object.freeze({
   PAYMENT_RECONCILE: { limit: 10, windowMs: 60 * 1000, scope: 'endpoint:booking:reconcile' },
   PAYMENT_VERIFY: { limit: 15, windowMs: 60 * 1000, scope: 'endpoint:booking:verify' },
   SESSION_STATUS: { limit: 30, windowMs: 60 * 1000, scope: 'endpoint:booking:session-status' },
+  REFUND_REQUEST: { limit: 10, windowMs: 10 * 60 * 1000, scope: 'endpoint:booking:refund' },
   REVIEW_CREATE: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'endpoint:review:create' },
   REVIEW_UPDATE: { limit: 10, windowMs: 60 * 60 * 1000, scope: 'endpoint:review:update' },
   PROFILE_IMAGE_UPLOAD: { limit: 5, windowMs: 60 * 60 * 1000, scope: 'endpoint:user:avatar' },
@@ -203,6 +204,11 @@ const sessionStatusLimiter = createUserRollingLimiter({
   message: 'Too many session status requests. Please wait a moment.',
 });
 
+const refundRequestLimiter = createUserRollingLimiter({
+  ...ENDPOINT_RATE_LIMITS.REFUND_REQUEST,
+  message: 'Too many cancellation or refund requests. Please wait a few minutes and try again.',
+});
+
 const reviewCreateLimiter = createUserRollingLimiter({
   ...ENDPOINT_RATE_LIMITS.REVIEW_CREATE,
   message: 'Review creation limit reached. Please try again later.',
@@ -232,6 +238,7 @@ module.exports = {
   paymentReconcileLimiter,
   paymentVerifyLimiter,
   sessionStatusLimiter,
+  refundRequestLimiter,
   reviewCreateLimiter,
   reviewUpdateLimiter,
   profileImageUploadLimiter,

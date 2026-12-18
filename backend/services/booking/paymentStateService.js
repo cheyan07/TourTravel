@@ -8,13 +8,16 @@ const PAYMENT_STATUSES = Object.freeze({
   PAID: 'paid',
   FAILED: 'failed',
   EXPIRED: 'expired',
+  REFUND_PENDING: 'refund_pending',
   REFUNDED: 'refunded',
+  REFUND_FAILED: 'refund_failed',
 });
 
 /**
  * Explicit allowed state transitions.
- * - `paid` can never transition back to `pending`, `failed`, or `expired`.
- * - `refunded` is strictly terminal (stale paid events cannot restore it).
+ * - `paid` transitions through `refund_pending` -> `refunded` | `refund_failed` (never back to `pending`/`failed`/`expired`).
+ * - `refund_failed` can retry refund via `refund_pending` or reconcile directly to `refunded`.
+ * - `refunded` is strictly terminal (stale checkout or stale refund events cannot overwrite or restore it).
  * - `failed` / `expired` may only transition to `paid` when a verified Stripe paid
  *   session matching the immutable booking snapshot arrives (e.g. out-of-order / race).
  */
@@ -26,7 +29,9 @@ const ALLOWED_TRANSITIONS = Object.freeze({
   ],
   [PAYMENT_STATUSES.FAILED]: [PAYMENT_STATUSES.PAID],
   [PAYMENT_STATUSES.EXPIRED]: [PAYMENT_STATUSES.PAID],
-  [PAYMENT_STATUSES.PAID]: [PAYMENT_STATUSES.REFUNDED],
+  [PAYMENT_STATUSES.PAID]: [PAYMENT_STATUSES.REFUND_PENDING, PAYMENT_STATUSES.REFUNDED],
+  [PAYMENT_STATUSES.REFUND_PENDING]: [PAYMENT_STATUSES.REFUNDED, PAYMENT_STATUSES.REFUND_FAILED],
+  [PAYMENT_STATUSES.REFUND_FAILED]: [PAYMENT_STATUSES.REFUND_PENDING, PAYMENT_STATUSES.REFUNDED],
   [PAYMENT_STATUSES.REFUNDED]: [],
 });
 
@@ -160,41 +165,21 @@ function verifyPaymentIntegrity({ booking, session }) {
   }
 
   // Verify expected amount in integer minor currency units (paise)
-  const expectedTotalRupees = booking.totalPrice ?? booking.price;
-  if (
-    booking.pricePerPerson &&
-    booking.numberOfTravelers &&
-    booking.totalPrice &&
-    booking.pricePerPerson * booking.numberOfTravelers !== booking.totalPrice
-  ) {
-    return {
-      valid: false,
-      reason: 'amount_mismatch',
-      details: 'Stored booking totalPrice does not equal pricePerPerson * numberOfTravelers.',
-    };
-  }
-
-  let expectedAmountMinor;
-  try {
-    expectedAmountMinor = rupeesToPaise(expectedTotalRupees);
-  } catch (err) {
-    return {
-      valid: false,
-      reason: 'amount_mismatch',
-      details: `Invalid stored booking amount: ${err.message}`,
-    };
+  const expectedAmountMinor = computeExpectedAmountMinor({ booking });
+  if (!expectedAmountMinor.valid) {
+    return expectedAmountMinor;
   }
 
   const actualAmountMinor = session.amount_total;
-  if (!Number.isInteger(actualAmountMinor) || actualAmountMinor !== expectedAmountMinor) {
+  if (!Number.isInteger(actualAmountMinor) || actualAmountMinor !== expectedAmountMinor.minor) {
     return {
       valid: false,
       reason: 'amount_mismatch',
-      expectedAmountMinor,
+      expectedAmountMinor: expectedAmountMinor.minor,
       actualAmountMinor,
       expectedCurrency,
       actualCurrency,
-      details: `Expected ${expectedAmountMinor} ${expectedCurrency} minor units, received ${actualAmountMinor} ${actualCurrency}.`,
+      details: `Expected ${expectedAmountMinor.minor} ${expectedCurrency} minor units, received ${actualAmountMinor} ${actualCurrency}.`,
     };
   }
 
@@ -205,9 +190,104 @@ function verifyPaymentIntegrity({ booking, session }) {
 
   return {
     valid: true,
-    expectedAmountMinor,
+    expectedAmountMinor: expectedAmountMinor.minor,
     expectedCurrency,
     paymentIntentId,
+  };
+}
+
+/**
+ * Derives authoritative expected booking total in integer minor currency units (paise).
+ */
+function computeExpectedAmountMinor({ booking }) {
+  const expectedTotalRupees = booking?.totalPrice ?? booking?.price;
+  if (
+    booking?.pricePerPerson &&
+    booking?.numberOfTravelers &&
+    booking?.totalPrice &&
+    booking.pricePerPerson * booking.numberOfTravelers !== booking.totalPrice
+  ) {
+    return {
+      valid: false,
+      reason: 'amount_mismatch',
+      details: 'Stored booking totalPrice does not equal pricePerPerson * numberOfTravelers.',
+    };
+  }
+
+  try {
+    const minor = rupeesToPaise(expectedTotalRupees);
+    return { valid: true, minor, rupees: Number(expectedTotalRupees) };
+  } catch (err) {
+    return {
+      valid: false,
+      reason: 'amount_mismatch',
+      details: `Invalid stored booking amount: ${err.message}`,
+    };
+  }
+}
+
+/**
+ * Validates Stripe refund payload currency, identity, and amount bounds against
+ * the booking's authoritative server-stored total.
+ */
+function verifyRefundIntegrity({ booking, refund }) {
+  if (!booking || !refund) {
+    return {
+      valid: false,
+      reason: 'refund_state_conflict',
+      details: 'Booking or Stripe refund object is missing.',
+    };
+  }
+
+  const bookingId = booking._id.toString();
+  const metaBookingId = refund.metadata?.bookingId;
+  if (metaBookingId && metaBookingId !== bookingId) {
+    return {
+      valid: false,
+      reason: 'refund_state_conflict',
+      details: `Refund metadata bookingId (${metaBookingId}) does not match booking (${bookingId}).`,
+    };
+  }
+
+  const expectedCurrency = (booking.currency || 'inr').toLowerCase().trim();
+  const actualCurrency = (refund.currency || '').toLowerCase().trim();
+  if (!actualCurrency || actualCurrency !== expectedCurrency) {
+    return {
+      valid: false,
+      reason: 'refund_currency_mismatch',
+      expectedCurrency,
+      actualCurrency: actualCurrency || 'unknown',
+      details: `Expected refund currency "${expectedCurrency}", received "${actualCurrency || 'unknown'}".`,
+    };
+  }
+
+  const expectedAmount = computeExpectedAmountMinor({ booking });
+  if (!expectedAmount.valid) {
+    return expectedAmount;
+  }
+
+  const actualRefundMinor = refund.amount;
+  if (
+    !Number.isInteger(actualRefundMinor) ||
+    actualRefundMinor <= 0 ||
+    actualRefundMinor !== expectedAmount.minor
+  ) {
+    return {
+      valid: false,
+      reason: 'refund_amount_mismatch',
+      expectedAmountMinor: expectedAmount.minor,
+      actualAmountMinor: actualRefundMinor,
+      expectedCurrency,
+      actualCurrency,
+      details: `Expected full refund of ${expectedAmount.minor} ${expectedCurrency} minor units, received ${actualRefundMinor} ${actualCurrency}.`,
+    };
+  }
+
+  return {
+    valid: true,
+    expectedAmountMinor: expectedAmount.minor,
+    expectedAmountRupees: expectedAmount.rupees,
+    expectedCurrency,
   };
 }
 
@@ -299,6 +379,8 @@ module.exports = {
   ALLOWED_TRANSITIONS,
   extractId,
   canTransition,
+  computeExpectedAmountMinor,
   verifyPaymentIntegrity,
+  verifyRefundIntegrity,
   recordPaymentDiscrepancy,
 };

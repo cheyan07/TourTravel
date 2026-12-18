@@ -26,16 +26,20 @@ export default function MyToursPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reconcilingId, setReconcilingId] = useState(null);
-  const [selectedBookingForManifest, setSelectedBookingForManifest] = useState(null);
-  const [isManifestOpen, setIsManifestOpen] = useState(false);
-
-  // Verification state for Stripe Checkout Session
+  const [refundingId, setRefundingId] = useState(null);
+  const [selectedManifestId, setSelectedManifestId] = useState(null);
   const [sessionVerification, setSessionVerification] = useState({
     status: null, // 'processing' | 'confirmed' | 'failed' | 'timeout'
     message: '',
     loading: false,
   });
 
+  const selectedBookingForManifest = selectedManifestId
+    ? bookings.find(b => (b._id || b.id) === selectedManifestId) || null
+    : null;
+
+  // Ref guard blocks rapid duplicate refund clicks before React re-renders
+  const refundLockRef = useRef(new Set());
   const pollingRef = useRef(false);
 
   const fetchBookings = useCallback(async () => {
@@ -190,17 +194,24 @@ export default function MyToursPage() {
     fetchBookings();
   }, [fetchBookings]);
 
-  // Action for user to manually reconcile an existing pending booking
+  // Action for user to manually reconcile pending payment or refund status
   const handleReconcile = async bookingId => {
     setReconcilingId(bookingId);
     try {
       const res = await bookingService.reconcileBooking(bookingId);
       const data = res.data || {};
 
-      if (data.status === 'paid' || data.paid) {
+      if (data.status === 'refunded') {
+        showToast('success', 'Stripe confirmed refund settlement. Booking has been cancelled.');
+      } else if (data.status === 'refund_pending') {
+        showToast('info', 'Refund is still settling on Stripe. Please check again shortly.');
+      } else if (data.status === 'refund_failed') {
+        showToast(
+          'error',
+          'Previous refund attempt failed on Stripe. Your booking remains active and you may retry.'
+        );
+      } else if (data.status === 'paid' || data.paid) {
         showToast('success', 'Payment verified! Your expedition reservation is confirmed.');
-      } else if (data.status === 'refunded') {
-        showToast('info', 'This booking has been refunded.');
       } else if (data.status === 'expired') {
         showToast('warning', 'Checkout session has expired. Please initiate a new reservation.');
       } else if (data.hasDiscrepancy) {
@@ -212,7 +223,6 @@ export default function MyToursPage() {
         showToast('info', 'Payment is still processing on Stripe. Please retry in a moment.');
       }
 
-      // Refresh list to update badge
       fetchBookings();
     } catch (err) {
       showToast('error', formatRateLimitErrorMessage(err, 'Failed to reconcile payment status.'));
@@ -221,6 +231,44 @@ export default function MyToursPage() {
       }
     } finally {
       setReconcilingId(null);
+    }
+  };
+
+  // Idempotent cancellation + Stripe full refund handler with synchronous lock against double-clicks
+  const handleRequestRefund = async (bookingId, reason) => {
+    if (!bookingId || refundLockRef.current.has(bookingId)) return;
+    refundLockRef.current.add(bookingId);
+    setRefundingId(bookingId);
+
+    try {
+      const res = await bookingService.requestRefund(bookingId, reason);
+      const data = res.data || {};
+      const status = data.status;
+
+      if (status === 'refunded') {
+        showToast(
+          'success',
+          `Full Stripe refund confirmed${data.stripeRefundId ? ` (${data.stripeRefundId})` : ''}. A confirmation email has been queued.`
+        );
+      } else if (status === 'refund_pending') {
+        showToast('info', 'Refund initiated with Stripe and awaiting final webhook confirmation.');
+      } else {
+        showToast('success', res.message || 'Refund status synchronized.');
+      }
+
+      await fetchBookings();
+    } catch (err) {
+      showToast(
+        'error',
+        formatRateLimitErrorMessage(
+          err,
+          err?.message || 'Unable to process refund with Stripe. Your booking remains protected.'
+        )
+      );
+      await fetchBookings();
+    } finally {
+      refundLockRef.current.delete(bookingId);
+      setRefundingId(null);
     }
   };
 
@@ -384,20 +432,22 @@ export default function MyToursPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {bookings.map((item, index) => {
               const isBookingObject = item.tour && typeof item.tour === 'object';
+              const itemId = item._id || item.id;
               const isPending = isBookingObject && item.paymentStatus === 'pending';
+              const isRefundPending = isBookingObject && item.paymentStatus === 'refund_pending';
+              const isRefundFailed = isBookingObject && item.paymentStatus === 'refund_failed';
 
               return (
-                <div key={item._id || item.id} className="flex flex-col">
+                <div key={itemId} className="flex flex-col">
                   <TourCard
                     tour={item}
                     index={index}
                     onViewManifest={b => {
-                      setSelectedBookingForManifest(b);
-                      setIsManifestOpen(true);
+                      setSelectedManifestId(b._id || b.id);
                     }}
                   />
 
-                  {/* Pending Reconciliation Action Button */}
+                  {/* Pending Checkout Reconciliation */}
                   {isPending && (
                     <div className="mt-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 font-mono text-xs flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
@@ -406,11 +456,11 @@ export default function MyToursPage() {
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleReconcile(item._id)}
-                        disabled={reconcilingId === item._id}
+                        onClick={() => handleReconcile(itemId)}
+                        disabled={reconcilingId === itemId}
                         className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] tracking-wider uppercase flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
                       >
-                        {reconcilingId === item._id ? (
+                        {reconcilingId === itemId ? (
                           <>
                             <Loader2 className="w-3 h-3 animate-spin" />
                             <span>CHECKING...</span>
@@ -420,6 +470,59 @@ export default function MyToursPage() {
                             <RefreshCw className="w-3 h-3" />
                             <span>REFRESH STATUS</span>
                           </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Refund Pending Reconciliation (blocks duplicate refund creation) */}
+                  {isRefundPending && (
+                    <div className="mt-2 p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 font-mono text-xs flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
+                        <Clock className="w-3.5 h-3.5 animate-pulse shrink-0" />
+                        <span>REFUND PROCESSING ON STRIPE</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleReconcile(itemId)}
+                        disabled={reconcilingId === itemId}
+                        className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] tracking-wider uppercase flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                      >
+                        {reconcilingId === itemId ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>SYNCING...</span>
+                          </>
+                        ) : (
+                          <>
+                            <RefreshCw className="w-3 h-3" />
+                            <span>CHECK REFUND</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Refund Failed Action Strip */}
+                  {isRefundFailed && (
+                    <div className="mt-2 p-3 bg-red-50 dark:bg-red-950/30 border border-red-300 dark:border-red-800 font-mono text-xs flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-red-700 dark:text-red-400">
+                        <XCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>REFUND FAILED · RESERVATION STILL ACTIVE</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRequestRefund(itemId)}
+                        disabled={refundingId === itemId}
+                        className="px-2.5 py-1 bg-red-600 hover:bg-red-700 text-white font-bold text-[10px] tracking-wider uppercase flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+                      >
+                        {refundingId === itemId ? (
+                          <>
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            <span>RETRYING...</span>
+                          </>
+                        ) : (
+                          <span>RETRY REFUND</span>
                         )}
                       </button>
                     </div>
@@ -453,12 +556,17 @@ export default function MyToursPage() {
 
         {/* Group Booking Traveler Manifest Modal */}
         <BookingManifestModal
-          isOpen={isManifestOpen}
+          isOpen={Boolean(selectedBookingForManifest)}
           onClose={() => {
-            setIsManifestOpen(false);
-            setSelectedBookingForManifest(null);
+            setSelectedManifestId(null);
           }}
           booking={selectedBookingForManifest}
+          onRequestRefund={handleRequestRefund}
+          isRefunding={Boolean(
+            refundingId &&
+            selectedBookingForManifest &&
+            refundingId === (selectedBookingForManifest._id || selectedBookingForManifest.id)
+          )}
         />
       </div>
     </div>

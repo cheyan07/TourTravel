@@ -75,25 +75,34 @@ Before any booking transitions to `paid` (via webhook, `POST /verify-session`, o
 4. **Session Identity**: Matches persisted `booking.stripeCheckoutSessionId`.
 5. **Booking, User & Tour Identity**: Matches `metadata.bookingId`, `client_reference_id`, `metadata.userId`/`customer_email`, and `metadata.tourId`.
 
-Any mismatch preserves original financial records untouched, creates a persistent **`PaymentDiscrepancy`** document (`amount_mismatch`, `currency_mismatch`, `session_mismatch`, `identity_mismatch`, `duplicate_payment_conflict`, `refunded_booking_conflict`, or `unmapped_paid_session`), sets `hasPaymentDiscrepancy: true`, and returns `409 Conflict` for manual/admin reconciliation.
+Any mismatch preserves original financial records untouched, creates a persistent **`PaymentDiscrepancy`** document (`amount_mismatch`, `currency_mismatch`, `session_mismatch`, `identity_mismatch`, `duplicate_payment_conflict`, `refunded_booking_conflict`, `unmapped_paid_session`, `refund_amount_mismatch`, `refund_currency_mismatch`, `refund_state_conflict`, or `unmapped_refund_event`), sets `hasPaymentDiscrepancy: true`, and returns `409 Conflict` for manual/admin reconciliation.
 
-### Payment Lifecycle States & Field Protection
+### Payment Lifecycle States, Refunds & Cancellation (`refundService.js`, `paymentStateService.js`)
 
 Allowed transitions enforced by `paymentStateService.js`:
 
 - `pending` -> `paid` | `failed` | `expired`
 - `failed` | `expired` -> `paid` (only when a verified paid Stripe session matching the immutable snapshot arrives)
-- `paid` -> `refunded` (exclusively via admin `POST /api/v1/bookings/:id/refund`)
-- `refunded` -> terminal (stale paid events cannot restore `refunded`; instead flagged as `refunded_booking_conflict`)
+- `paid` -> `refund_pending` | `refunded`
+- `refund_pending` -> `refunded` | `refund_failed`
+- `refund_failed` -> `refund_pending` | `refunded` (preserves `paid: true`, `bookingStatus: 'confirmed'`, and `capacityRestored: false` so failed refunds never corrupt booking/capacity state and remain retryable)
+- `refunded` -> terminal (`paid: false`, `bookingStatus: 'cancelled'`, `capacityRestored: true`; stale paid or delayed refund-pending/failed events cannot overwrite `refunded`)
 
-Delayed `checkout.session.expired` or `checkout.session.async_payment_failed` events cannot overwrite `paid` bookings (`ignored_stale`). Generic CRUD `PATCH /api/v1/bookings/:id` blocks all protected financial/ownership fields (`price`, `pricePerPerson`, `totalPrice`, `currency`, `paid`, `paymentStatus`, `paidAt`, `refundedAt`, `stripeCheckoutSessionId`, `stripePaymentIntentId`, `idempotencyKey`, `requestHash`, `stripeIdempotencyKey`, `user`, `tour`, `numberOfTravelers`, etc.), and `DELETE /api/v1/bookings/:id` blocks deletion of `paid` or `refunded` bookings.
+#### Stripe Refund Execution & Idempotency
+
+- `POST /api/v1/bookings/:id/refund` (and `POST /api/v1/bookings/:id/cancel` for paid bookings) authorizes strictly the **booking owner or an admin** (`403` otherwise), verifies cancellation policy eligibility, derives the refund amount exclusively from trusted backend `Booking` totals (never frontend input), and guards against exceeding the Stripe PaymentIntent captured amount.
+- Atomically claims `{ _id, paymentStatus: { $in: ['paid', 'refund_failed'] } }` -> `refund_pending`, incrementing `refundAttemptCount` and persisting deterministic `refundIdempotencyKey` (`refund_<bookingId>_a<attempt>`) **before** calling `stripe.refunds.create(..., { idempotencyKey })`.
+- If Stripe succeeds synchronously (`refund.status === 'succeeded'`), transitions atomically to `refunded`, releases reservation capacity strictly once (`capacityRestored: { $ne: true }`), resolves open discrepancies, and enqueues an idempotent refund confirmation email (`booking_refund:<bookingId>`).
+- If Stripe creates the refund asynchronously (`pending`), keeps `refund_pending` until webhook settlement (`refund.updated` / `charge.refunded`). If the database update fails or times out after Stripe created the refund, webhooks or `POST /:bookingId/reconcile` / retry recover the exact refund cleanly from Stripe without duplicate refunds.
+
+Delayed `checkout.session.expired` or `checkout.session.async_payment_failed` events cannot overwrite `paid` bookings (`ignored_stale`). Generic CRUD `PATCH /api/v1/bookings/:id` blocks all protected financial/refund/cancellation fields, and `DELETE /api/v1/bookings/:id` blocks deletion of `paid`, `refund_pending`, `refund_failed`, or `refunded` bookings.
 
 ### Durable Webhook Deduplication & Recovery (`webhookService.js`)
 
 - Mounted **before** `express.json()` with `express.raw({ type: 'application/json', limit: '256kb' })` so raw bytes pass signature validation (`stripe.webhooks.constructEvent`).
 - **Lease-Based Processing State Machine (`StripeEvent`)**:
   - Each event starts as `processing` with a 60-second `leaseExpiresAt`.
-  - A `StripeEvent` is marked `completed` **only after** durable booking fulfillment/transition finishes.
+  - A `StripeEvent` is marked `completed` **only after** durable booking fulfillment/refund settlement finishes.
   - On transient failure, `StripeEvent` transitions to `failed` and the endpoint returns **`500`** so Stripe retries delivery cleanly.
   - On retry (or if a worker crashes and `leaseExpiresAt` expires), the event is atomically reclaimed and resumed.
   - Concurrent duplicate deliveries for an in-flight event return **`503`** with `Retry-After: 5`; already-completed duplicates return **`200 { received: true, duplicate: true }`**.
@@ -102,11 +111,15 @@ Delayed `checkout.session.expired` or `checkout.session.async_payment_failed` ev
   - `checkout.session.async_payment_succeeded`
   - `checkout.session.async_payment_failed`
   - `checkout.session.expired`
+  - `refund.created`
+  - `refund.updated`
+  - `charge.refund.updated`
+  - `charge.refunded`
 
-### Durable Confirmation Email Outbox (`emailOutbox.service.js`)
+### Durable Confirmation & Refund Email Outbox (`emailOutbox.service.js`)
 
-- Payment confirmation emails are enqueued into the MongoDB **`EmailDelivery`** collection keyed by unique `dedupeKey` (`booking_confirmation:<bookingId>`).
-- Email delivery happens non-blocking **after** fulfillment succeeds; SMTP/SendGrid outages never invalidate a successful payment.
+- Payment and refund confirmation emails (`BookingConfirmationEmail.tsx`, `RefundConfirmationEmail.tsx`) are enqueued into the MongoDB **`EmailDelivery`** collection keyed by unique `dedupeKey` (`booking_confirmation:<bookingId>`, `booking_refund:<bookingId>`).
+- Email delivery runs non-blocking **after** fulfillment/refund completion succeeds; SMTP/SendGrid outages never invalidate a confirmed payment or completed refund.
 - A background worker (`startEmailRetryWorker`) retries `failed` or stale `processing` deliveries every 30s with bounded exponential backoff (`[15s, 60s, 3m, 10m]`, `maxAttempts: 5`).
 
 ---
@@ -162,19 +175,20 @@ Delayed `checkout.session.expired` or `checkout.session.async_payment_failed` ev
 
 ### Bookings & Stripe Webhooks (`/api/v1/bookings`, `/webhook-checkout`)
 
-| Method             | Path                                                    | Auth              | Purpose                                                                                                  |
-| ------------------ | ------------------------------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------- |
-| `POST`             | `/api/v1/bookings/checkout-session/:tourId`             | Verified User     | Creates or idempotently recovers Stripe Checkout session (`GET` removed -> `404`)                        |
-| `POST`             | `/api/v1/bookings/verify-session`                       | User/Admin        | Verifies Stripe session integrity & fulfills booking if valid (`409` on discrepancy)                     |
-| `POST`             | `/api/v1/bookings/:bookingId/reconcile`                 | Owner/Admin       | Reconciles pending or discrepancy-flagged bookings against Stripe                                        |
-| `GET`              | `/api/v1/bookings/session-status/:sessionId`            | Owner/Admin       | **Strictly read-only** payment & Stripe session status check                                             |
-| `GET`              | `/api/v1/bookings/my-bookings`, `/my-tours`             | User JWT          | Lists authenticated customer's bookings                                                                  |
-| `GET`              | `/api/v1/bookings/discrepancies`                        | Admin             | Lists `open` (or `all`/`resolved`/`ignored`) payment discrepancies                                       |
-| `PATCH`            | `/api/v1/bookings/discrepancies/:discrepancyId/resolve` | Admin             | Marks a discrepancy `resolved` or `ignored`                                                              |
-| `POST`             | `/api/v1/bookings/:id/refund`                           | Admin             | Transitions `paid` -> `refunded` & resolves open discrepancies                                           |
-| `GET/POST`         | `/api/v1/bookings`                                      | Admin, Lead-Guide | Operational list & protected admin booking creation (server pricing enforced)                            |
-| `GET/PATCH/DELETE` | `/api/v1/bookings/:id`                                  | Admin, Lead-Guide | Inspects, updates non-financial metadata only (`400` on payment fields), or deletes unpaid bookings only |
-| `POST`             | `/webhook-checkout`, `/api/v1/webhook-checkout`         | Stripe Signature  | Raw JSON webhook processor (`256kb` limit)                                                               |
+| Method             | Path                                                    | Auth              | Purpose                                                                                                                             |
+| ------------------ | ------------------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `POST`             | `/api/v1/bookings/checkout-session/:tourId`             | Verified User     | Creates or idempotently recovers Stripe Checkout session (`GET` removed -> `404`)                                                   |
+| `POST`             | `/api/v1/bookings/verify-session`                       | User/Admin        | Verifies Stripe session integrity & fulfills booking if valid (`409` on discrepancy)                                                |
+| `POST`             | `/api/v1/bookings/:bookingId/reconcile`                 | Owner/Admin       | Reconciles pending or discrepancy-flagged bookings against Stripe                                                                   |
+| `GET`              | `/api/v1/bookings/session-status/:sessionId`            | Owner/Admin       | **Strictly read-only** payment & Stripe session status check                                                                        |
+| `GET`              | `/api/v1/bookings/my-bookings`, `/my-tours`             | User JWT          | Lists authenticated customer's bookings                                                                                             |
+| `GET`              | `/api/v1/bookings/discrepancies`                        | Admin             | Lists `open` (or `all`/`resolved`/`ignored`) payment discrepancies                                                                  |
+| `PATCH`            | `/api/v1/bookings/discrepancies/:discrepancyId/resolve` | Admin             | Marks a discrepancy `resolved` or `ignored`                                                                                         |
+| `POST`             | `/api/v1/bookings/:id/refund`                           | Owner/Admin       | Initiates full Stripe refund (`refund_pending` -> `refunded` / `refund_failed`), restores capacity once, and enqueues receipt email |
+| `POST`             | `/api/v1/bookings/:id/cancel`                           | Owner/Admin       | Cancels unpaid pending checkout or triggers Stripe full refund workflow for paid/failed-refund bookings                             |
+| `GET/POST`         | `/api/v1/bookings`                                      | Admin, Lead-Guide | Operational list & protected admin booking creation (server pricing enforced)                                                       |
+| `GET/PATCH/DELETE` | `/api/v1/bookings/:id`                                  | Admin, Lead-Guide | Inspects, updates non-financial metadata only (`400` on payment fields), or deletes unpaid bookings only                            |
+| `POST`             | `/webhook-checkout`, `/api/v1/webhook-checkout`         | Stripe Signature  | Raw JSON webhook processor (`256kb` limit)                                                                                          |
 
 ---
 
@@ -185,28 +199,29 @@ Security-sensitive rolling-window rate limiters persist counters in MongoDB (`Ra
 - **Fail-Closed Outage Safety (`production`)**: When `NODE_ENV=production` and MongoDB is disconnected or rate-limit indexes are unready, persistent security rate limiters return **`503 Service Unavailable`** rather than silently falling back to process-local memory.
 - **Trusted Proxy Defense (`TRUST_PROXY`)**: Express defaults `trust proxy` to `1` in production (single proxy hop on Render) and `false` otherwise unless explicitly configured — preventing `X-Forwarded-For` header spoofing.
 
-| Operation / Scope                                        | Limit                  | Window       | Tracking Key     | Special Rules                                                                         |
-| -------------------------------------------------------- | ---------------------- | ------------ | ---------------- | ------------------------------------------------------------------------------------- |
-| Global `/api` Traffic                                    | `600`                  | `15 minutes` | Client IP        | Skips Stripe webhook endpoints                                                        |
-| Stripe Webhooks                                          | `60`                   | `1 minute`   | Client IP        | Counts invalid (`4xx`) requests only (`skipSuccessfulRequests` for `<400` or `>=500`) |
-| Legacy `POST /signup`                                    | `5`                    | `1 hour`     | Client IP        | —                                                                                     |
-| OTP Request / Resend (Email)                             | `5` (+ `60s` cooldown) | `1 hour`     | Email (HMAC)     | Atomic pre-dispatch reserve; released if mail provider errors                         |
-| OTP Request / Resend (IP)                                | `30`                   | `1 hour`     | Client IP (HMAC) | Atomic pre-dispatch reserve                                                           |
-| OTP Verify Fail (Email)                                  | `10`                   | `1 hour`     | Email (HMAC)     | Max `5` wrong guesses per OTP; valid OTP releases reservation                         |
-| OTP Verify Fail (IP)                                     | `30`                   | `1 hour`     | Client IP (HMAC) | Released on valid OTP                                                                 |
-| Login Fail (Email + IP)                                  | `5`                    | `15 minutes` | Email\|IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
-| Login Fail (IP)                                          | `30`                   | `15 minutes` | Client IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
-| Login Distributed (Email)                                | `15`                   | `15 minutes` | Email (HMAC)     | Rolling window across IPs; no permanent account lockout                               |
-| Password Reset (Email)                                   | `3`                    | `1 hour`     | Email (HMAC)     | —                                                                                     |
-| Password Reset (IP)                                      | `10`                   | `1 hour`     | Client IP (HMAC) | —                                                                                     |
-| Checkout Creation (`POST /checkout-session/:tourId`)     | `5`                    | `10 minutes` | User ID (HMAC)   | Bypasses consumption on replay of existing `(user, idempotencyKey)` booking           |
-| Payment Reconciliation (`POST /:bookingId/reconcile`)    | `10`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
-| Payment Verification (`POST /verify-session`)            | `15`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
-| Stripe Session Status (`GET /session-status/:sessionId`) | `30`                   | `1 minute`   | User ID (HMAC)   | Debounced frontend polling safe                                                       |
-| Review Creation (`POST`)                                 | `5`                    | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
-| Review Updates (`PATCH`)                                 | `10`                   | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
-| Profile Image Upload (`PATCH /updateMe`)                 | `5`                    | `1 hour`     | User ID (HMAC)   | Only increments when `req.file` is present                                            |
-| Tour Search & Filtering                                  | `60`                   | `1 minute`   | Client IP        | Applied with 300ms frontend price-slider debouncing                                   |
+| Operation / Scope                                           | Limit                  | Window       | Tracking Key     | Special Rules                                                                         |
+| ----------------------------------------------------------- | ---------------------- | ------------ | ---------------- | ------------------------------------------------------------------------------------- |
+| Global `/api` Traffic                                       | `600`                  | `15 minutes` | Client IP        | Skips Stripe webhook endpoints                                                        |
+| Stripe Webhooks                                             | `60`                   | `1 minute`   | Client IP        | Counts invalid (`4xx`) requests only (`skipSuccessfulRequests` for `<400` or `>=500`) |
+| Legacy `POST /signup`                                       | `5`                    | `1 hour`     | Client IP        | —                                                                                     |
+| OTP Request / Resend (Email)                                | `5` (+ `60s` cooldown) | `1 hour`     | Email (HMAC)     | Atomic pre-dispatch reserve; released if mail provider errors                         |
+| OTP Request / Resend (IP)                                   | `30`                   | `1 hour`     | Client IP (HMAC) | Atomic pre-dispatch reserve                                                           |
+| OTP Verify Fail (Email)                                     | `10`                   | `1 hour`     | Email (HMAC)     | Max `5` wrong guesses per OTP; valid OTP releases reservation                         |
+| OTP Verify Fail (IP)                                        | `30`                   | `1 hour`     | Client IP (HMAC) | Released on valid OTP                                                                 |
+| Login Fail (Email + IP)                                     | `5`                    | `15 minutes` | Email\|IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
+| Login Fail (IP)                                             | `30`                   | `15 minutes` | Client IP (HMAC) | Reserved atomically **pre-bcrypt**; released on valid login/error                     |
+| Login Distributed (Email)                                   | `15`                   | `15 minutes` | Email (HMAC)     | Rolling window across IPs; no permanent account lockout                               |
+| Password Reset (Email)                                      | `3`                    | `1 hour`     | Email (HMAC)     | —                                                                                     |
+| Password Reset (IP)                                         | `10`                   | `1 hour`     | Client IP (HMAC) | —                                                                                     |
+| Checkout Creation (`POST /checkout-session/:tourId`)        | `5`                    | `10 minutes` | User ID (HMAC)   | Bypasses consumption on replay of existing `(user, idempotencyKey)` booking           |
+| Payment Reconciliation (`POST /:bookingId/reconcile`)       | `10`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
+| Payment Verification (`POST /verify-session`)               | `15`                   | `1 minute`   | User ID (HMAC)   | Returns `429` + `Retry-After`                                                         |
+| Stripe Session Status (`GET /session-status/:sessionId`)    | `30`                   | `1 minute`   | User ID (HMAC)   | Debounced frontend polling safe                                                       |
+| Refund / Cancel Request (`POST /:id/refund`, `/:id/cancel`) | `10`                   | `10 minutes` | User ID (HMAC)   | Atomic concurrency lock prevents duplicate Stripe refunds                             |
+| Review Creation (`POST`)                                    | `5`                    | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
+| Review Updates (`PATCH`)                                    | `10`                   | `1 hour`     | User ID (HMAC)   | Applied post-auth                                                                     |
+| Profile Image Upload (`PATCH /updateMe`)                    | `5`                    | `1 hour`     | User ID (HMAC)   | Only increments when `req.file` is present                                            |
+| Tour Search & Filtering                                     | `60`                   | `1 minute`   | Client IP        | Applied with 300ms frontend price-slider debouncing                                   |
 
 ---
 
@@ -214,17 +229,17 @@ Security-sensitive rolling-window rate limiters persist counters in MongoDB (`Ra
 
 On startup, `server.js` invokes `ensureDatabaseIndexes()` (`init()` + `syncIndexes()` on `Booking` and `StripeEvent`) before binding HTTP:
 
-| Collection                  | Key Indexes                                                                                                                                                                                                                                    | Purpose                                                                                                                                      |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bookings`                  | `{ user: 1, idempotencyKey: 1 }` (`unique`, `partialFilterExpression: { idempotencyKey: { $type: 'string' } }`); `{ stripeCheckoutSessionId: 1 }` (`unique`, `sparse`); `{ user: 1, createdAt: -1 }`; `{ user: 1, tour: 1, paymentStatus: 1 }` | Prevents concurrent duplicate checkouts for identical `(user, idempotencyKey)` while allowing multiple unrelated group bookings              |
-| `stripeevents`              | `{ eventId: 1 }` (`unique`); `{ status: 1 }`; `{ leaseExpiresAt: 1 }`; `{ completedAt: 1 }` (`expireAfterSeconds: 2592000`, partial `status: 'completed'`)                                                                                     | Guarantees idempotent event claims and lease-based crash recovery; TTL prunes completed records after 30 days while retaining failed records |
-| `paymentdiscrepancies`      | `{ stripeCheckoutSessionId: 1, reason: 1 }` (`unique`, partial string filter); `{ booking: 1 }`; `{ user: 1 }`; `{ status: 1 }`                                                                                                                | Deduplicates identical mismatch reports per Stripe session for admin review                                                                  |
-| `emaildeliveries`           | `{ dedupeKey: 1 }` (`unique`); `{ booking: 1 }`; `{ status: 1, nextRetryAt: 1 }`                                                                                                                                                               | Prevents duplicate booking confirmation emails and indexes outbox retry scans                                                                |
-| `ratelimitbuckets`          | `{ keyHash: 1 }` (`unique`); `{ scope: 1 }`; `{ expiresAt: 1 }` (`expireAfterSeconds: 0`)                                                                                                                                                      | Atomic single-document aggregation-pipeline sliding window updates & TTL cleanup                                                             |
-| `pendingemailverifications` | `{ email: 1 }`; `{ expiresAt: 1 }`; `{ isUsed: 1 }`; `{ createdAt: 1 }` (`expireAfterSeconds: 3600`)                                                                                                                                           | Atomic OTP attempt locking and 1-hour TTL expiration                                                                                         |
-| `reviews`                   | `{ tour: 1, user: 1 }` (`unique`)                                                                                                                                                                                                              | Enforces one review per user per tour                                                                                                        |
-| `tours`                     | `{ name: 1 }` (`unique`); `{ slug: 1 }`; `{ price: 1, ratingsAverage: -1 }`; `{ startLocation: '2dsphere' }`                                                                                                                                   | Catalog lookup, sorting, and geospatial filtering                                                                                            |
-| `users`                     | `{ email: 1 }` (`unique`)                                                                                                                                                                                                                      | Account lookup and uniqueness                                                                                                                |
+| Collection                  | Key Indexes                                                                                                                                                                                                                                                                                                                             | Purpose                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bookings`                  | `{ user: 1, idempotencyKey: 1 }` (`unique`, `partialFilterExpression: { idempotencyKey: { $type: 'string' } }`); `{ stripeCheckoutSessionId: 1 }` (`unique`, `sparse`); `{ stripePaymentIntentId: 1 }` (`sparse`); `{ stripeRefundId: 1 }` (`unique`, `sparse`); `{ user: 1, createdAt: -1 }`; `{ user: 1, tour: 1, paymentStatus: 1 }` | Prevents concurrent duplicate checkouts/refunds while enabling fast PaymentIntent webhook matching                                           |
+| `stripeevents`              | `{ eventId: 1 }` (`unique`); `{ status: 1 }`; `{ leaseExpiresAt: 1 }`; `{ completedAt: 1 }` (`expireAfterSeconds: 2592000`, partial `status: 'completed'`)                                                                                                                                                                              | Guarantees idempotent event claims and lease-based crash recovery; TTL prunes completed records after 30 days while retaining failed records |
+| `paymentdiscrepancies`      | `{ stripeCheckoutSessionId: 1, reason: 1 }` (`unique`, partial string filter); `{ booking: 1 }`; `{ user: 1 }`; `{ status: 1 }`                                                                                                                                                                                                         | Deduplicates identical mismatch reports per Stripe session for admin review                                                                  |
+| `emaildeliveries`           | `{ dedupeKey: 1 }` (`unique`); `{ booking: 1 }`; `{ status: 1, nextRetryAt: 1 }`                                                                                                                                                                                                                                                        | Prevents duplicate booking confirmation emails and indexes outbox retry scans                                                                |
+| `ratelimitbuckets`          | `{ keyHash: 1 }` (`unique`); `{ scope: 1 }`; `{ expiresAt: 1 }` (`expireAfterSeconds: 0`)                                                                                                                                                                                                                                               | Atomic single-document aggregation-pipeline sliding window updates & TTL cleanup                                                             |
+| `pendingemailverifications` | `{ email: 1 }`; `{ expiresAt: 1 }`; `{ isUsed: 1 }`; `{ createdAt: 1 }` (`expireAfterSeconds: 3600`)                                                                                                                                                                                                                                    | Atomic OTP attempt locking and 1-hour TTL expiration                                                                                         |
+| `reviews`                   | `{ tour: 1, user: 1 }` (`unique`)                                                                                                                                                                                                                                                                                                       | Enforces one review per user per tour                                                                                                        |
+| `tours`                     | `{ name: 1 }` (`unique`); `{ slug: 1 }`; `{ price: 1, ratingsAverage: -1 }`; `{ startLocation: '2dsphere' }`                                                                                                                                                                                                                            | Catalog lookup, sorting, and geospatial filtering                                                                                            |
+| `users`                     | `{ email: 1 }` (`unique`)                                                                                                                                                                                                                                                                                                               | Account lookup and uniqueness                                                                                                                |
 
 ---
 
@@ -265,12 +280,16 @@ Copy `frontend/.env.example` to `frontend/.env`:
 
 ### Stripe Dashboard Webhook Setup
 
-Add a Webhook Endpoint pointing to `https://<your-render-domain>/webhook-checkout` (or `/api/v1/webhook-checkout`) and subscribe to all 4 required events:
+Add a Webhook Endpoint pointing to `https://<your-render-domain>/webhook-checkout` (or `/api/v1/webhook-checkout`) and subscribe to all 8 required events:
 
 1. `checkout.session.completed`
 2. `checkout.session.async_payment_succeeded`
 3. `checkout.session.async_payment_failed`
 4. `checkout.session.expired`
+5. `refund.created`
+6. `refund.updated`
+7. `charge.refund.updated`
+8. `charge.refunded`
 
 Copy the signing secret (`whsec_...`) into `STRIPE_WEBHOOK_SECRET`.
 

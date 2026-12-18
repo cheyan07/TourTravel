@@ -199,6 +199,104 @@ async function enqueueBookingConfirmationEmail(booking, { triggerImmediate = tru
 }
 
 /**
+ * Enqueues a booking refund confirmation email idempotently per booking (`dedupeKey`)
+ * so concurrent webhook + API completions never send duplicate refund notices.
+ */
+async function enqueueBookingRefundEmail(booking, { triggerImmediate = true } = {}) {
+  if (!booking || !booking._id) return null;
+
+  const dedupeKey = `booking_refund:${booking._id.toString()}`;
+  const existing = await EmailDelivery.findOne({ dedupeKey });
+  if (existing && existing.status === 'sent') {
+    return existing;
+  }
+
+  const bookingUserId = extractId(booking.user);
+  const bookingTourId = extractId(booking.tour);
+
+  const [userDoc, tourDoc] = await Promise.all([
+    booking.user && booking.user.email ? booking.user : User.findById(bookingUserId),
+    booking.tour && booking.tour.name ? booking.tour : Tour.findById(bookingTourId),
+  ]);
+
+  if (!userDoc || !tourDoc) {
+    return null;
+  }
+
+  const recipientEmail = (booking.spoc?.email || userDoc.email || '').trim().toLowerCase();
+  if (!recipientEmail) return null;
+
+  const recipientName = booking.spoc?.name || userDoc.name || 'Traveler';
+  const refundAmount = booking.refundAmount ?? booking.totalPrice ?? booking.price ?? 0;
+  const bookingRef = booking._id.toString().slice(-6).toUpperCase();
+  const refundRef = booking.stripeRefundId || 'N/A';
+  const refundedAtStr = booking.refundedAt
+    ? new Date(booking.refundedAt).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+    : new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
+
+  const payload = {
+    dedupeKey,
+    booking: booking._id,
+    to: recipientEmail,
+    subject: `Refund Confirmed — ${tourDoc.name} [#${bookingRef}]`,
+    template: 'refundConfirmation',
+    data: {
+      firstName: recipientName.split(' ')[0] || 'Traveler',
+      tourName: tourDoc.name,
+      bookingRef,
+      refundRef,
+      refundAmount: Number(refundAmount).toLocaleString('en-IN'),
+      currency: (booking.refundCurrency || booking.currency || 'INR').toUpperCase(),
+      refundReason:
+        booking.refundReason || booking.cancellationReason || 'Booking cancellation processed',
+      refundedAt: refundedAtStr,
+      bookingUrl: `${config.frontendUrl}/my-tours`,
+    },
+  };
+
+  let job;
+  try {
+    job = await EmailDelivery.findOneAndUpdate(
+      { dedupeKey },
+      {
+        $setOnInsert: {
+          ...payload,
+          status: 'pending',
+          attempts: 0,
+          maxAttempts: 5,
+          nextRetryAt: new Date(),
+        },
+      },
+      { upsert: true, returnDocument: 'after' }
+    );
+  } catch (err) {
+    if (err && err.code === 11000) {
+      job = await EmailDelivery.findOne({ dedupeKey });
+    } else {
+      throw err;
+    }
+  }
+
+  if (triggerImmediate && job && job.status === 'pending') {
+    setImmediate(() => {
+      deliverEmailJob(job._id).catch(err => {
+        console.warn('[Email Outbox] Async refund dispatch notice:', err.message);
+      });
+    });
+  }
+
+  return job;
+}
+
+/**
  * Processes due pending or failed email jobs (called periodically by background worker).
  */
 async function processDueEmailDeliveries(limit = 5) {
@@ -256,6 +354,7 @@ function stopEmailRetryWorker() {
 module.exports = {
   deliverEmailJob,
   enqueueBookingConfirmationEmail,
+  enqueueBookingRefundEmail,
   processDueEmailDeliveries,
   startEmailRetryWorker,
   stopEmailRetryWorker,

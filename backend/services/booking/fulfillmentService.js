@@ -68,10 +68,18 @@ async function fulfillBooking(session, { eventId = null, expectedUserId = null }
     return { booking, status: 'refunded_conflict', discrepancy };
   }
 
-  // Already paid: distinguish idempotent duplicate for same session vs conflicting second payment
-  if (booking.paymentStatus === PAYMENT_STATUSES.PAID) {
+  // Already paid (including active/failed refund workflows): avoid regressing refund state or double-fulfilling
+  if (
+    [
+      PAYMENT_STATUSES.PAID,
+      PAYMENT_STATUSES.REFUND_PENDING,
+      PAYMENT_STATUSES.REFUND_FAILED,
+    ].includes(booking.paymentStatus)
+  ) {
     if (!booking.stripeCheckoutSessionId || booking.stripeCheckoutSessionId === sessionId) {
-      enqueueBookingConfirmationEmail(booking).catch(() => {});
+      if (booking.paymentStatus === PAYMENT_STATUSES.PAID) {
+        enqueueBookingConfirmationEmail(booking).catch(() => {});
+      }
       return { booking, status: 'already_paid' };
     }
 
@@ -106,6 +114,7 @@ async function fulfillBooking(session, { eventId = null, expectedUserId = null }
   const updateSet = {
     paid: true,
     paymentStatus: PAYMENT_STATUSES.PAID,
+    bookingStatus: 'confirmed',
     paidAt: new Date(),
     stripeCheckoutSessionId: sessionId,
     lastPaymentError: null,

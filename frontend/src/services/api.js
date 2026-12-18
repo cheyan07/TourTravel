@@ -274,6 +274,16 @@ export const bookingService = {
     api.get(`/api/v1/bookings/session-status/${sessionId}`).then(res => res.data),
 
   getMyBookings: () => api.get('/api/v1/bookings/my-bookings').then(res => res.data),
+
+  requestRefund: (bookingId, reason) =>
+    api
+      .post(`/api/v1/bookings/${bookingId}/refund`, reason ? { reason } : {})
+      .then(res => res.data),
+
+  cancelBooking: (bookingId, reason) =>
+    api
+      .post(`/api/v1/bookings/${bookingId}/cancel`, reason ? { reason } : {})
+      .then(res => res.data),
 };
 
 // ===== Review Services =====

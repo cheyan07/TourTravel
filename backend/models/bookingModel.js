@@ -73,9 +73,70 @@ const bookingSchema = new mongoose.Schema(
     refundedAt: {
       type: Date,
     },
+    refundInitiatedAt: {
+      type: Date,
+    },
+    refundFailedAt: {
+      type: Date,
+    },
     refundReason: {
       type: String,
       trim: true,
+    },
+    refundFailureReason: {
+      type: String,
+      trim: true,
+    },
+    stripeRefundId: {
+      type: String,
+      trim: true,
+    },
+    refundStatus: {
+      type: String,
+      enum: ['none', 'pending', 'succeeded', 'failed', 'canceled'],
+      default: 'none',
+    },
+    refundAmount: {
+      type: Number,
+    },
+    refundAmountMinor: {
+      type: Number,
+    },
+    refundCurrency: {
+      type: String,
+      lowercase: true,
+      trim: true,
+    },
+    refundIdempotencyKey: {
+      type: String,
+      trim: true,
+    },
+    refundAttemptCount: {
+      type: Number,
+      default: 0,
+    },
+    refundInitiatedBy: {
+      type: mongoose.Schema.ObjectId,
+      ref: 'User',
+    },
+    bookingStatus: {
+      type: String,
+      enum: ['pending', 'confirmed', 'cancelled'],
+      default: 'pending',
+    },
+    cancelledAt: {
+      type: Date,
+    },
+    cancellationReason: {
+      type: String,
+      trim: true,
+    },
+    capacityRestored: {
+      type: Boolean,
+      default: false,
+    },
+    capacityRestoredAt: {
+      type: Date,
     },
     supersededAt: {
       type: Date,
@@ -87,7 +148,7 @@ const bookingSchema = new mongoose.Schema(
     },
     paymentStatus: {
       type: String,
-      enum: ['pending', 'paid', 'failed', 'expired', 'refunded'],
+      enum: ['pending', 'paid', 'failed', 'expired', 'refund_pending', 'refunded', 'refund_failed'],
       default: 'pending',
     },
     stripeCheckoutSessionId: {
@@ -130,6 +191,8 @@ const bookingSchema = new mongoose.Schema(
 
 // Sparse unique index ensures one checkout session maps to at most one booking
 bookingSchema.index({ stripeCheckoutSessionId: 1 }, { unique: true, sparse: true });
+bookingSchema.index({ stripePaymentIntentId: 1 }, { sparse: true });
+bookingSchema.index({ stripeRefundId: 1 }, { unique: true, sparse: true });
 bookingSchema.index({ user: 1, createdAt: -1 });
 bookingSchema.index({ user: 1, tour: 1, paymentStatus: 1 });
 bookingSchema.index({ tour: 1 });
@@ -156,15 +219,26 @@ bookingSchema.pre('save', function () {
     this.pricePerPerson = Math.round(this.totalPrice / this.numberOfTravelers);
   }
 
-  if (this.paymentStatus === 'paid') {
+  if (['paid', 'refund_pending', 'refund_failed'].includes(this.paymentStatus)) {
     this.paid = true;
+    if (this.bookingStatus !== 'cancelled') {
+      this.bookingStatus = 'confirmed';
+    }
     if (!this.paidAt) {
       this.paidAt = new Date();
     }
   } else {
     this.paid = false;
-    if (this.paymentStatus === 'refunded' && !this.refundedAt) {
-      this.refundedAt = new Date();
+    if (this.paymentStatus === 'refunded') {
+      this.bookingStatus = 'cancelled';
+      if (!this.refundedAt) {
+        this.refundedAt = new Date();
+      }
+      if (!this.cancelledAt) {
+        this.cancelledAt = this.refundedAt;
+      }
+    } else if (['failed', 'expired'].includes(this.paymentStatus) && this.supersededAt) {
+      this.bookingStatus = 'cancelled';
     }
   }
 });

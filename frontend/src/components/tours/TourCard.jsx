@@ -33,8 +33,12 @@ export default function TourCard({ tour, onViewManifest }) {
         return 'PAYMENT FAILED';
       case 'expired':
         return 'CHECKOUT EXPIRED';
+      case 'refund_pending':
+        return 'REFUND AMOUNT';
       case 'refunded':
-        return 'REFUNDED';
+        return 'AMOUNT REFUNDED';
+      case 'refund_failed':
+        return 'AMOUNT PAID (REFUND FAILED)';
       default:
         return bookingMeta.paid ? 'AMOUNT PAID' : 'AMOUNT DUE';
     }
@@ -43,15 +47,47 @@ export default function TourCard({ tour, onViewManifest }) {
   // Suffix next to amount
   const getAmountSuffix = () => {
     if (!bookingMeta) return '/ PERSON';
-    if (
-      effectivePaymentStatus === 'failed' ||
-      effectivePaymentStatus === 'expired' ||
-      effectivePaymentStatus === 'refunded'
-    ) {
-      return effectivePaymentStatus === 'refunded' ? 'REFUNDED' : 'UNPAID';
+    if (effectivePaymentStatus === 'refund_pending') return 'PROCESSING';
+    if (effectivePaymentStatus === 'refunded') return 'REFUNDED';
+    if (effectivePaymentStatus === 'refund_failed') return 'RETRYABLE';
+    if (effectivePaymentStatus === 'failed' || effectivePaymentStatus === 'expired') {
+      return 'UNPAID';
     }
     return 'TOTAL';
   };
+
+  const getBadgeConfig = () => {
+    switch (effectivePaymentStatus) {
+      case 'paid':
+        return { cls: 'bg-[#63F76B] text-[#121212]', label: 'RESERVED' };
+      case 'pending':
+        return { cls: 'bg-amber-400 text-[#121212]', label: 'PENDING' };
+      case 'refund_pending':
+        return { cls: 'bg-amber-400 text-[#121212]', label: 'REFUND PENDING' };
+      case 'refunded':
+        return {
+          cls: 'bg-[#121212]/90 dark:bg-[#2A302B] text-[#F3F4F0] border border-[#3A413B]',
+          label: 'REFUNDED',
+        };
+      case 'refund_failed':
+        return { cls: 'bg-red-500 text-white', label: 'REFUND FAILED' };
+      default:
+        return {
+          cls: 'bg-red-500 text-white',
+          label: (effectivePaymentStatus || 'PENDING').toUpperCase(),
+        };
+    }
+  };
+
+  const badge = bookingMeta ? getBadgeConfig() : null;
+  const hasRefundTelemetry =
+    bookingMeta && ['refund_pending', 'refunded', 'refund_failed'].includes(effectivePaymentStatus);
+
+  const displayedAmount = bookingMeta
+    ? effectivePaymentStatus === 'refunded' || effectivePaymentStatus === 'refund_pending'
+      ? (bookingMeta.refundAmount ?? bookingMeta.totalPrice ?? bookingMeta.price ?? 0)
+      : bookingMeta.totalPrice || bookingMeta.price || 0
+    : tourData.priceDiscount || tourData.price || 0;
 
   const nextDate = tourData.startDates?.[0]
     ? new Date(tourData.startDates[0]).toLocaleDateString('en-us', {
@@ -77,20 +113,12 @@ export default function TourCard({ tour, onViewManifest }) {
           <span className="bg-[#121212] dark:bg-[#171A18] text-[#63F76B] font-mono text-[10px] tracking-widest px-2.5 py-1 uppercase font-bold border border-[#2A2A2A] dark:border-[#3A413B]">
             {tourData.difficulty || 'ADVENTURE'}
           </span>
-          {bookingMeta ? (
+          {bookingMeta && badge ? (
             <>
               <span
-                className={`font-mono text-[10px] tracking-wider px-2 py-1 font-bold uppercase ${
-                  effectivePaymentStatus === 'paid'
-                    ? 'bg-[#63F76B] text-[#121212]'
-                    : effectivePaymentStatus === 'pending'
-                      ? 'bg-amber-400 text-[#121212]'
-                      : 'bg-red-500 text-white'
-                }`}
+                className={`font-mono text-[10px] tracking-wider px-2 py-1 font-bold uppercase ${badge.cls}`}
               >
-                {effectivePaymentStatus === 'paid'
-                  ? 'RESERVED'
-                  : (effectivePaymentStatus || 'PENDING').toUpperCase()}
+                {badge.label}
               </span>
               <span className="bg-[#121212] dark:bg-[#171A18] text-[#63F76B] font-mono text-[10px] tracking-wider px-2 py-1 uppercase font-bold border border-[#2A2A2A] dark:border-[#3A413B]">
                 {bookingMeta.numberOfTravelers || 1}{' '}
@@ -179,6 +207,49 @@ export default function TourCard({ tour, onViewManifest }) {
             </div>
           )}
 
+          {hasRefundTelemetry && (
+            <div className="mb-3 p-2.5 bg-[#F2F2EE] dark:bg-[#171A18] border border-[#DEDED8] dark:border-[#3A413B] font-mono text-[10px] space-y-1">
+              <div className="flex items-center justify-between gap-2 text-[#121212] dark:text-[#F3F4F0]">
+                <span className="uppercase text-[#6B6B67] dark:text-[#8C938D]">REFUND ID</span>
+                <span className="font-bold truncate">
+                  {bookingMeta.stripeRefundId || 'AWAITING STRIPE REF'}
+                </span>
+              </div>
+              {effectivePaymentStatus === 'refunded' && bookingMeta.refundedAt && (
+                <div className="flex items-center justify-between gap-2 text-[#6B6B67] dark:text-[#8C938D]">
+                  <span className="uppercase">SETTLED</span>
+                  <span className="text-[#121212] dark:text-[#63F76B] font-semibold">
+                    {new Date(bookingMeta.refundedAt).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                </div>
+              )}
+              {effectivePaymentStatus === 'refund_pending' && bookingMeta.refundInitiatedAt && (
+                <div className="flex items-center justify-between gap-2 text-amber-700 dark:text-amber-400">
+                  <span className="uppercase">INITIATED</span>
+                  <span className="font-semibold">
+                    {new Date(bookingMeta.refundInitiatedAt).toLocaleDateString('en-IN', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </span>
+                </div>
+              )}
+              {effectivePaymentStatus === 'refund_failed' && bookingMeta.refundFailureReason && (
+                <div
+                  className="text-red-600 dark:text-red-400 truncate"
+                  title={bookingMeta.refundFailureReason}
+                >
+                  ERR: {bookingMeta.refundFailureReason}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Price & Action Row */}
           <div className="flex items-center justify-between pt-1">
             <div>
@@ -187,12 +258,7 @@ export default function TourCard({ tour, onViewManifest }) {
               </span>
               <div className="flex items-baseline gap-1">
                 <span className="text-xl font-extrabold text-[#121212] dark:text-[#F3F4F0] tracking-tight">
-                  ₹
-                  {(
-                    (bookingMeta
-                      ? bookingMeta.totalPrice || bookingMeta.price
-                      : tourData.priceDiscount || tourData.price) || 0
-                  ).toLocaleString('en-IN')}
+                  ₹{Number(displayedAmount).toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] font-mono text-[#6B6B67] dark:text-[#8C938D]">
                   {getAmountSuffix()}

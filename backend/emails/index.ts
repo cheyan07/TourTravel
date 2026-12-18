@@ -11,6 +11,10 @@ import {
   EmailVerificationEmail,
   EmailVerificationEmailProps,
 } from './templates/EmailVerificationEmail';
+import {
+  RefundConfirmationEmail,
+  RefundConfirmationEmailProps,
+} from './templates/RefundConfirmationEmail';
 
 export {
   WelcomeEmail,
@@ -18,6 +22,7 @@ export {
   BookingConfirmationEmail,
   PaymentFailedEmail,
   EmailVerificationEmail,
+  RefundConfirmationEmail,
 };
 
 export async function renderWelcomeEmail(
@@ -60,6 +65,15 @@ export async function renderEmailVerificationEmail(
   props: EmailVerificationEmailProps
 ): Promise<{ html: string; text: string }> {
   const element = React.createElement(EmailVerificationEmail, props);
+  const html = await render(element);
+  const text = await render(element, { plainText: true });
+  return { html, text };
+}
+
+export async function renderRefundConfirmationEmail(
+  props: RefundConfirmationEmailProps
+): Promise<{ html: string; text: string }> {
+  const element = React.createElement(RefundConfirmationEmail, props);
   const html = await render(element);
   const text = await render(element, { plainText: true });
   return { html, text };

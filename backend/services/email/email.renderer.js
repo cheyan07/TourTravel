@@ -106,6 +106,22 @@ const TEMPLATE_REGISTRY = {
       frontendUrl: data.frontendUrl,
     });
   },
+
+  refundConfirmation: async data => {
+    const bundle = getEmailBundle();
+    return bundle.renderRefundConfirmationEmail({
+      firstName: data.firstName || 'Traveler',
+      tourName: data.tourName || 'Expedition Departure',
+      bookingRef: data.bookingRef || 'TT-REF',
+      refundRef: data.refundRef || 'N/A',
+      refundAmount: data.refundAmount || '0',
+      currency: data.currency || 'INR',
+      refundReason: data.refundReason || 'Booking cancellation processed',
+      refundedAt: data.refundedAt || 'Completed',
+      bookingUrl: data.bookingUrl || 'http://localhost:5173/my-tours',
+      frontendUrl: data.frontendUrl,
+    });
+  },
 };
 
 /**

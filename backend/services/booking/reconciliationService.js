@@ -9,6 +9,7 @@ const {
   transitionPendingSessionState,
 } = require('./fulfillmentService');
 const { PAYMENT_STATUSES, extractId } = require('./paymentStateService');
+const { reconcileRefundState, requestBookingRefund } = require('./refundService');
 
 const PROTECTED_BOOKING_FIELDS = [
   'price',
@@ -19,7 +20,23 @@ const PROTECTED_BOOKING_FIELDS = [
   'paymentStatus',
   'paidAt',
   'refundedAt',
+  'refundInitiatedAt',
+  'refundFailedAt',
   'refundReason',
+  'refundFailureReason',
+  'stripeRefundId',
+  'refundStatus',
+  'refundAmount',
+  'refundAmountMinor',
+  'refundCurrency',
+  'refundIdempotencyKey',
+  'refundAttemptCount',
+  'refundInitiatedBy',
+  'bookingStatus',
+  'cancelledAt',
+  'cancellationReason',
+  'capacityRestored',
+  'capacityRestoredAt',
   'supersededAt',
   'stripeCheckoutSessionId',
   'stripePaymentIntentId',
@@ -156,6 +173,31 @@ async function reconcileBookingById({ bookingId, user }) {
     booking: booking._id,
     status: 'open',
   }).sort({ createdAt: -1 });
+
+  if (
+    [PAYMENT_STATUSES.REFUND_PENDING, PAYMENT_STATUSES.REFUND_FAILED].includes(
+      booking.paymentStatus
+    )
+  ) {
+    const stripe = getStripeInstance();
+    const synced = await reconcileRefundState({ booking, stripe, actorId: user.id });
+    const latestBooking = synced.booking || booking;
+    return {
+      statusCode: 200,
+      payload: {
+        status: 'success',
+        data: {
+          status: latestBooking.paymentStatus,
+          paid: latestBooking.paid,
+          refundStatus: latestBooking.refundStatus,
+          stripeRefundId: latestBooking.stripeRefundId || null,
+          hasDiscrepancy: openDiscrepancies.length > 0,
+          discrepancies: openDiscrepancies,
+          booking: latestBooking,
+        },
+      },
+    };
+  }
 
   if (
     booking.paymentStatus === PAYMENT_STATUSES.PAID ||
@@ -304,6 +346,21 @@ async function getSessionStatusReadOnly({ sessionId, user }) {
     }
 
     if (
+      [PAYMENT_STATUSES.REFUND_PENDING, PAYMENT_STATUSES.REFUND_FAILED].includes(
+        booking.paymentStatus
+      )
+    ) {
+      return {
+        status: booking.paymentStatus,
+        paid: true,
+        paymentStatus: booking.paymentStatus,
+        refundStatus: booking.refundStatus,
+        stripeRefundId: booking.stripeRefundId || null,
+        booking,
+      };
+    }
+
+    if (
       [PAYMENT_STATUSES.FAILED, PAYMENT_STATUSES.EXPIRED, PAYMENT_STATUSES.REFUNDED].includes(
         booking.paymentStatus
       )
@@ -312,6 +369,8 @@ async function getSessionStatusReadOnly({ sessionId, user }) {
         status: booking.paymentStatus,
         paid: false,
         paymentStatus: booking.paymentStatus,
+        refundStatus: booking.refundStatus,
+        stripeRefundId: booking.stripeRefundId || null,
         booking,
       };
     }
@@ -462,9 +521,16 @@ async function deleteUnpaidBookingSafe(bookingId) {
     throw new AppError('No document found with that ID', 404);
   }
 
-  if ([PAYMENT_STATUSES.PAID, PAYMENT_STATUSES.REFUNDED].includes(booking.paymentStatus)) {
+  if (
+    [
+      PAYMENT_STATUSES.PAID,
+      PAYMENT_STATUSES.REFUND_PENDING,
+      PAYMENT_STATUSES.REFUND_FAILED,
+      PAYMENT_STATUSES.REFUNDED,
+    ].includes(booking.paymentStatus)
+  ) {
     throw new AppError(
-      'Paid or refunded financial booking records cannot be deleted directly. Use refund or reconciliation workflows instead.',
+      'Paid, refund-in-progress, or refunded financial booking records cannot be deleted directly. Use refund or reconciliation workflows instead.',
       400
     );
   }
@@ -473,48 +539,15 @@ async function deleteUnpaidBookingSafe(bookingId) {
 }
 
 /**
- * Explicit admin-only refund transition (`paid` -> `refunded`).
+ * Initiates or reconciles a Stripe refund for a paid booking (`paid` -> `refund_pending` -> `refunded`).
  */
 async function markBookingRefunded({ bookingId, adminUser, reason }) {
-  if (!isValidObjectId(bookingId)) {
-    throw new AppError('Invalid booking identifier.', 400);
-  }
-
-  const updated = await Booking.findOneAndUpdate(
-    { _id: bookingId, paymentStatus: PAYMENT_STATUSES.PAID },
-    {
-      $set: {
-        paid: false,
-        paymentStatus: PAYMENT_STATUSES.REFUNDED,
-        refundedAt: new Date(),
-        refundReason: reason ? String(reason).trim() : 'Admin refund processed',
-      },
-    },
-    { returnDocument: 'after' }
-  );
-
-  if (!updated) {
-    const existing = await Booking.findById(bookingId);
-    if (!existing) throw new AppError('No booking found with that ID.', 404);
-    throw new AppError(
-      `Only paid bookings can be transitioned to refunded (current status: ${existing.paymentStatus}).`,
-      400
-    );
-  }
-
-  await PaymentDiscrepancy.updateMany(
-    { booking: updated._id, status: 'open' },
-    {
-      $set: {
-        status: 'resolved',
-        resolvedAt: new Date(),
-        resolvedBy: adminUser.id,
-        resolutionNote: 'Resolved alongside admin refund transition.',
-      },
-    }
-  );
-
-  return updated;
+  const result = await requestBookingRefund({
+    bookingId,
+    actor: adminUser,
+    reason,
+  });
+  return result.payload?.data?.data || null;
 }
 
 async function listPaymentDiscrepancies(status = 'open') {

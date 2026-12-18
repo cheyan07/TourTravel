@@ -8,13 +8,16 @@ const { createCheckoutSession } = require('../services/booking/checkoutService')
 const { fulfillBooking } = require('../services/booking/fulfillmentService');
 const { processWebhookEvent } = require('../services/booking/webhookService');
 const {
+  requestBookingRefund,
+  cancelAndRefundBooking,
+} = require('../services/booking/refundService');
+const {
   verifyCheckoutSession,
   reconcileBookingById,
   getSessionStatusReadOnly,
   getUserBookings,
   updateBookingMetadataSafe,
   deleteUnpaidBookingSafe,
-  markBookingRefunded,
   listPaymentDiscrepancies,
   resolveDiscrepancy,
 } = require('../services/booking/reconciliationService');
@@ -167,15 +170,21 @@ exports.deleteBooking = catchAsync(async (req, res) => {
 });
 
 exports.refundBooking = catchAsync(async (req, res) => {
-  const updated = await markBookingRefunded({
+  const { statusCode, payload } = await requestBookingRefund({
     bookingId: req.params.id,
-    adminUser: req.user,
+    actor: req.user,
     reason: req.body?.reason,
   });
-  res.status(200).json({
-    status: 'success',
-    data: { data: updated },
+  res.status(statusCode).json(payload);
+});
+
+exports.cancelAndRefundBooking = catchAsync(async (req, res) => {
+  const { statusCode, payload } = await cancelAndRefundBooking({
+    bookingId: req.params.id,
+    actor: req.user,
+    reason: req.body?.reason,
   });
+  res.status(statusCode).json(payload);
 });
 
 exports.getPaymentDiscrepancies = catchAsync(async (req, res) => {

@@ -6,6 +6,7 @@ const {
   paymentReconcileLimiter,
   paymentVerifyLimiter,
   sessionStatusLimiter,
+  refundRequestLimiter,
 } = require('./../middleware/rateLimiters');
 
 const router = express.Router();
@@ -43,7 +44,10 @@ router.patch(
   authController.restrictTo('admin'),
   bookingController.resolvePaymentDiscrepancy
 );
-router.post('/:id/refund', authController.restrictTo('admin'), bookingController.refundBooking);
+
+// Owner or Admin refund & booking cancellation endpoints (real Stripe Refunds API)
+router.post('/:id/refund', refundRequestLimiter, bookingController.refundBooking);
+router.post('/:id/cancel', refundRequestLimiter, bookingController.cancelAndRefundBooking);
 
 // Admin & Lead-guide operational booking management (financial fields protected in controller)
 const restrictStaff = authController.restrictTo('admin', 'lead-guide');

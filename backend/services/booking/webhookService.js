@@ -1,6 +1,7 @@
 const StripeEvent = require('../../models/stripeEventModel');
 const { getStripeInstance, getWebhookSecret } = require('../../utils/stripe');
 const { fulfillBooking, transitionPendingSessionState } = require('./fulfillmentService');
+const { handleRefundWebhookEvent } = require('./refundService');
 const { PAYMENT_STATUSES } = require('./paymentStateService');
 
 const EVENT_LEASE_MS = 60 * 1000;
@@ -167,6 +168,20 @@ async function processWebhookEvent({ rawBody, signature }) {
           outcome = res.status;
           bookingId = res.booking?._id || null;
         }
+        break;
+      }
+
+      case 'refund.created':
+      case 'refund.updated':
+      case 'charge.refund.updated':
+      case 'charge.refunded': {
+        const res = await handleRefundWebhookEvent({
+          eventType: event.type,
+          payloadObject: session,
+          eventId: event.id,
+        });
+        outcome = res.status;
+        bookingId = res.booking?._id || null;
         break;
       }
 
